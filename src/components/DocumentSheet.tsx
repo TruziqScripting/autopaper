@@ -4,6 +4,7 @@ import {
   companyRole,
   DOC_HEADING,
   ID_LABEL,
+  isPrivateProfile,
   partyRole,
   payableLabel,
   PAYMENT_LABEL,
@@ -58,12 +59,15 @@ function paymentBlurb(doc: AutoDocument, company: Company, amount: string): stri
 export const DocumentSheet = forwardRef<HTMLElement, { doc: AutoDocument; company: Company }>(function DocumentSheet({ doc, company }, ref) {
   const totals = calcTotals(doc);
   const heading = DOC_HEADING[doc.type];
-  const role = companyRole(doc.type);
+  const personal = isPrivateProfile(company);
+  const role = companyRole(doc.type, company.profileType);
   const address = joinParts([company.postcode, company.city], ' ');
-  const legal = joinParts([
+  const legal = personal ? '' : joinParts([
     company.kvk ? `KvK ${company.kvk}` : '',
     company.btw ? `Btw ${company.btw}` : '',
   ]);
+  const senderName = company.name.trim();
+  const senderFallback = personal ? 'Uw naam' : 'Bedrijfsnaam';
   const vehicleTitle = joinParts([doc.vehicle.merk, doc.vehicle.model], ' ') || 'Voertuig';
   const mode = vehicleMode(doc.vehicle);
   const caption = vehicleCaption(doc.vehicle);
@@ -82,11 +86,16 @@ export const DocumentSheet = forwardRef<HTMLElement, { doc: AutoDocument; compan
 
   const paragraphs: string[] = [];
   if (doc.type === 'factuur') {
-    paragraphs.push('Hierbij factureren wij u het hieronder omschreven voertuig.');
+    paragraphs.push(personal
+      ? 'Hierbij factureer ik u het hieronder omschreven voertuig.'
+      : 'Hierbij factureren wij u het hieronder omschreven voertuig.');
   } else if (doc.type === 'offerte') {
+    const offer = personal
+      ? 'Hierbij bied ik u vrijblijvend het volgende aan.'
+      : 'Hierbij bieden wij u vrijblijvend het volgende aan.';
     paragraphs.push(doc.validUntil
-      ? `Hierbij bieden wij u vrijblijvend het volgende aan. Deze offerte is geldig tot ${formatDate(doc.validUntil)}. Aan aanbiedingen na deze datum kunnen geen rechten worden ontleend.`
-      : 'Hierbij bieden wij u vrijblijvend het volgende aan.');
+      ? `${offer} Deze offerte is geldig tot ${formatDate(doc.validUntil)}. Aan aanbiedingen na deze datum kunnen geen rechten worden ontleend.`
+      : offer);
   } else if (doc.type === 'verkoopverklaring') {
     const mention = tradeMention(doc.tradeIn);
     const trade = doc.tradeIn.enabled
@@ -116,7 +125,7 @@ export const DocumentSheet = forwardRef<HTMLElement, { doc: AutoDocument; compan
   if (who) footer.push(who);
   const legalLine = joinParts([legal, company.iban ? `IBAN ${formatIban(company.iban)}` : '']);
   if (legalLine) footer.push(legalLine);
-  const contact = joinParts([company.phone, company.email, company.website]);
+  const contact = joinParts([company.phone, company.email, personal ? '' : company.website]);
   if (contact) footer.push(contact);
   if (company.footer.trim()) footer.push(company.footer.trim());
 
@@ -137,15 +146,24 @@ export const DocumentSheet = forwardRef<HTMLElement, { doc: AutoDocument; compan
     <article className="sheet" ref={ref}>
       {doc.type === 'factuur' && doc.status === 'betaald' && <div className="sheet-stamp">Betaald</div>}
       <header className="sheet-header">
-        <div className="sheet-brand">
-          {company.logo ? <img className="sheet-logo" src={company.logo} alt="" /> : <div className="sheet-mono">{initials(company.name)}</div>}
+        <div className={personal ? 'sheet-brand is-private' : 'sheet-brand'}>
+          {!personal && (company.logo ? <img className="sheet-logo" src={company.logo} alt="" /> : <div className="sheet-mono">{initials(company.name)}</div>)}
           <div>
             {role && <div className="sheet-role">{role}</div>}
-            <div className="sheet-company">{company.name || 'Bedrijfsnaam'}</div>
+            <div className="sheet-company">{senderName || senderFallback}</div>
             {company.address && <div className="sheet-muted">{company.address}</div>}
             {address && <div className="sheet-muted">{address}</div>}
             {legal && <div className="sheet-muted">{legal}</div>}
-            {!company.name && <div className="sheet-missing">Vul uw bedrijfsgegevens in. Die verschijnen hier automatisch.</div>}
+            {personal && company.idType && company.idNumber && (
+              <div className="sheet-muted">Legitimatie: {ID_LABEL[company.idType]} {company.idNumber}</div>
+            )}
+            {!senderName && (
+              <div className="sheet-missing">
+                {personal
+                  ? 'Vul uw gegevens in onder Mijn gegevens. Die verschijnen hier automatisch.'
+                  : 'Vul uw bedrijfsgegevens in. Die verschijnen hier automatisch.'}
+              </div>
+            )}
           </div>
         </div>
         <div className="sheet-identity">

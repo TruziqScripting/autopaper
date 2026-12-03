@@ -1,19 +1,23 @@
 import { useRef, useState } from 'react';
 import { Trash2, Upload } from 'lucide-react';
-import type { Company } from '../types';
+import type { Company, Counters, DocumentType } from '../types';
+import { DOC_TYPE_LABEL, ID_LABEL, isPrivateProfile, upcomingNumber } from '../lib/documents';
 import { formatBtw, formatIban, formatPostcode, initials } from '../lib/format';
 import { SignaturePad } from './SignaturePad';
-import { Field } from './ui';
+import { Field, Segmented } from './ui';
 
 interface SettingsProps {
   company: Company;
+  counters: Counters;
   onChange: (company: Company) => void;
   onExport: () => void;
   onImport: (file: File) => void;
   onNotify: (message: string, tone?: 'ok' | 'err') => void;
 }
 
-export function Settings({ company, onChange, onExport, onImport, onNotify }: SettingsProps) {
+const NUMBER_TYPES: DocumentType[] = ['factuur', 'offerte', 'verkoopverklaring', 'inkoopverklaring'];
+
+export function Settings({ company, counters, onChange, onExport, onImport, onNotify }: SettingsProps) {
   const fileRef = useRef<HTMLInputElement>(null);
   const importRef = useRef<HTMLInputElement>(null);
   const [dragOver, setDragOver] = useState(false);
@@ -39,17 +43,29 @@ export function Settings({ company, onChange, onExport, onImport, onNotify }: Se
     }
   }
 
+  const personal = isPrivateProfile(company);
+
   return (
     <div className="page">
       <div className="page-head">
         <div>
-          <h1>Bedrijfsgegevens</h1>
-          <p className="lede">Deze gegevens worden automatisch op elk document geplaatst en blijven in deze browser staan.</p>
+          <h1>Mijn gegevens</h1>
+          <p className="lede">Deze gegevens komen op elk document. Zonder account blijven ze in deze browser; met een account worden ze gesynchroniseerd.</p>
         </div>
       </div>
       <div className="settings-layout">
         <form className="card" onSubmit={(event) => event.preventDefault()}>
           <div className="card-body">
+            <div className="profile-switch">
+              <span>Ik werk als</span>
+              <Segmented
+                label="Profiel"
+                value={company.profileType}
+                onChange={(profileType) => patch({ profileType })}
+                options={[{ value: 'bedrijf', label: 'Bedrijf' }, { value: 'particulier', label: 'Particulier' }]}
+              />
+            </div>
+            {!personal && (
             <Field label="Logo">
               <label
                 className="dropzone"
@@ -80,8 +96,9 @@ export function Settings({ company, onChange, onExport, onImport, onNotify }: Se
                 <button type="button" className="btn btn-ghost btn-sm" onClick={() => patch({ logo: '' })}><Trash2 size={14} /> Logo verwijderen</button>
               )}
             </Field>
+            )}
             <div className="grid-2">
-              <Field label="Bedrijfsnaam" htmlFor="company-name">
+              <Field label={personal ? 'Volledige naam' : 'Bedrijfsnaam'} htmlFor="company-name">
                 <input id="company-name" className="control" value={company.name} onChange={(event) => patch({ name: event.target.value })} />
               </Field>
               <Field label="Adres" htmlFor="company-address">
@@ -93,24 +110,43 @@ export function Settings({ company, onChange, onExport, onImport, onNotify }: Se
               <Field label="Plaats" htmlFor="company-city">
                 <input id="company-city" className="control" value={company.city} onChange={(event) => patch({ city: event.target.value })} />
               </Field>
-              <Field label="KvK-nummer" htmlFor="company-kvk">
-                <input id="company-kvk" className="control" value={company.kvk} onChange={(event) => patch({ kvk: event.target.value })} />
-              </Field>
-              <Field label="Btw-nummer" htmlFor="company-btw">
-                <input id="company-btw" className="control" value={company.btw} onChange={(event) => patch({ btw: formatBtw(event.target.value) })} />
-              </Field>
-              <Field label="IBAN" htmlFor="company-iban">
-                <input id="company-iban" className="control" value={company.iban} onChange={(event) => patch({ iban: formatIban(event.target.value) })} />
-              </Field>
               <Field label="Telefoon" htmlFor="company-phone">
                 <input id="company-phone" className="control" value={company.phone} onChange={(event) => patch({ phone: event.target.value })} />
               </Field>
               <Field label="E-mail" htmlFor="company-email">
                 <input id="company-email" className="control" type="email" value={company.email} onChange={(event) => patch({ email: event.target.value })} />
               </Field>
-              <Field label="Website" htmlFor="company-web">
-                <input id="company-web" className="control" value={company.website} onChange={(event) => patch({ website: event.target.value })} />
+              {!personal && (
+                <Field label="Website" htmlFor="company-web">
+                  <input id="company-web" className="control" value={company.website} onChange={(event) => patch({ website: event.target.value })} />
+                </Field>
+              )}
+              {!personal && (
+                <Field label="KvK-nummer" htmlFor="company-kvk">
+                  <input id="company-kvk" className="control" value={company.kvk} onChange={(event) => patch({ kvk: event.target.value })} />
+                </Field>
+              )}
+              {!personal && (
+                <Field label="Btw-nummer" htmlFor="company-btw">
+                  <input id="company-btw" className="control" value={company.btw} onChange={(event) => patch({ btw: formatBtw(event.target.value) })} />
+                </Field>
+              )}
+              <Field label="IBAN" htmlFor="company-iban">
+                <input id="company-iban" className="control" value={company.iban} onChange={(event) => patch({ iban: formatIban(event.target.value) })} />
               </Field>
+              {personal && (
+                <Field label="Legitimatie" htmlFor="company-id-type" hint="Optioneel. Verschijnt op de overeenkomst.">
+                  <select id="company-id-type" className="control" value={company.idType} onChange={(event) => patch({ idType: event.target.value as Company['idType'] })}>
+                    <option value="">Geen / niet vastgelegd</option>
+                    {Object.entries(ID_LABEL).map(([value, label]) => <option key={value} value={value}>{label}</option>)}
+                  </select>
+                </Field>
+              )}
+              {personal && (
+                <Field label="Legitimatienummer" htmlFor="company-id-number">
+                  <input id="company-id-number" className="control" value={company.idNumber} onChange={(event) => patch({ idNumber: event.target.value })} />
+                </Field>
+              )}
               <Field label="Standaard betaaltermijn (dagen)" htmlFor="company-term">
                 <input
                   id="company-term"
@@ -124,11 +160,13 @@ export function Settings({ company, onChange, onExport, onImport, onNotify }: Se
               </Field>
             </div>
             <Field
-              label="Standaard handtekening verkoper"
-              hint="Eén klik op een nieuwe koop- of inkoopovereenkomst. Op een verkoopverklaring vult dit de verkoper, op een inkoopverklaring de koper."
+              label={personal ? 'Standaard handtekening' : 'Standaard handtekening verkoper'}
+              hint={personal
+                ? 'Eén klik op een nieuwe koop- of inkoopovereenkomst. Bij een verkoop bent u de verkoper, bij een inkoop de koper.'
+                : 'Eén klik op een nieuwe koop- of inkoopovereenkomst. Op een verkoopverklaring vult dit de verkoper, op een inkoopverklaring de koper.'}
             >
               <SignaturePad
-                label="Standaard handtekening verkoper"
+                label={personal ? 'Standaard handtekening' : 'Standaard handtekening verkoper'}
                 value={company.signature}
                 onChange={(signature) => patch({ signature })}
               />
@@ -136,17 +174,32 @@ export function Settings({ company, onChange, onExport, onImport, onNotify }: Se
             <Field label="Standaard voettekst" htmlFor="company-footer" hint="Staat onderaan elk document.">
               <textarea id="company-footer" className="control" value={company.footer} onChange={(event) => patch({ footer: event.target.value })} />
             </Field>
-            <p className="hint">Opgeslagen in deze browser. De teksten zijn sjablonen voor dagelijks gebruik en geen juridisch advies.</p>
+            <div className="numbering">
+              <div>
+                <h2>Documentnummering</h2>
+                <p className="hint">Het volgende nummer per soort. De reeks loopt automatisch door in dit kalenderjaar.</p>
+              </div>
+              <dl>
+                {NUMBER_TYPES.map((type) => (
+                  <div key={type}>
+                    <dt>{DOC_TYPE_LABEL[type]}</dt>
+                    <dd>{upcomingNumber(type, counters)}</dd>
+                  </div>
+                ))}
+              </dl>
+            </div>
+            <p className="hint">De teksten zijn sjablonen voor dagelijks gebruik en geen juridisch advies.</p>
           </div>
         </form>
         <aside className="settings-side">
           <div className="letterhead">
             <div className="letterhead-row">
-              {company.logo ? <img src={company.logo} alt="" /> : <div className="sheet-mono">{initials(company.name)}</div>}
+              {!personal && (company.logo ? <img src={company.logo} alt="" /> : <div className="sheet-mono">{initials(company.name)}</div>)}
               <div>
-                <strong>{company.name || 'Bedrijfsnaam'}</strong>
+                <strong>{company.name || (personal ? 'Uw naam' : 'Bedrijfsnaam')}</strong>
                 <div>{company.address || 'Adres'}</div>
                 <div>{[company.postcode, company.city].filter(Boolean).join(' ') || 'Postcode en plaats'}</div>
+                {!personal && company.kvk && <div>KvK {company.kvk}</div>}
               </div>
             </div>
             <p>Zo komt de kop van uw documenten eruit te zien.</p>
@@ -154,7 +207,7 @@ export function Settings({ company, onChange, onExport, onImport, onNotify }: Se
           <div className="card">
             <div className="card-body">
               <h2>Back-up</h2>
-              <p className="hint">Exporteer alle documenten en bedrijfsgegevens als JSON, of zet een eerdere back-up terug.</p>
+              <p className="hint">Exporteer alle documenten en uw gegevens als JSON, of zet een eerdere back-up terug.</p>
               <div className="actions">
                 <button type="button" className="btn btn-primary" onClick={onExport}>Back-up maken</button>
                 <button type="button" className="btn" onClick={() => importRef.current?.click()}><Upload size={16} /> Importeren</button>

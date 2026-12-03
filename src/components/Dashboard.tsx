@@ -92,14 +92,14 @@ export function Dashboard({
       <div className="page-head">
         <div>
           <h1>Documenten</h1>
-          <p className="lede">Facturen, offertes en overeenkomsten voor uw autobedrijf. Alles blijft in deze browser.</p>
+          <p className="lede">Facturen, offertes en overeenkomsten. Zonder account blijven ze op dit apparaat; ingelogd worden ze gesynchroniseerd.</p>
         </div>
       </div>
 
       {store.documents.length > 0 && isCompanyEmpty(store.company) && (
         <div className="banner">
-          <span>Vul uw bedrijfsgegevens in zodat ze automatisch op elk document komen.</span>
-          <button type="button" className="btn btn-soft btn-sm" onClick={onSettings}>Bedrijfsgegevens</button>
+          <span>Vul uw gegevens in zodat ze automatisch op elk document komen.</span>
+          <button type="button" className="btn btn-soft btn-sm" onClick={onSettings}>Mijn gegevens</button>
         </div>
       )}
 
@@ -150,11 +150,11 @@ export function Dashboard({
           <FileInput size={36} />
           <h2>Welkom bij AutoPaper</h2>
           <p className="lede" style={{ marginInline: 'auto' }}>
-            Maak een verkoopfactuur, offerte, koopovereenkomst of inkoopverklaring. Geen account nodig: de gegevens blijven op dit apparaat.
+            Maak een verkoopfactuur, offerte, koopovereenkomst of inkoopverklaring. Zonder account blijven de gegevens op dit apparaat.
           </p>
           <div className="actions">
             <button type="button" className="btn btn-primary" onClick={requestSample}>Voorbeelddata laden</button>
-            <button type="button" className="btn" onClick={onSettings}>Bedrijfsgegevens</button>
+            <button type="button" className="btn" onClick={onSettings}>Mijn gegevens</button>
           </div>
         </section>
       ) : documents.length === 0 ? (
@@ -231,7 +231,7 @@ export function Dashboard({
         <button type="button" className="text-btn" onClick={onExport}><Download size={15} /> Back-up</button>
         <button type="button" className="text-btn" onClick={() => fileRef.current?.click()}><Upload size={15} /> Importeren</button>
       </div>
-      <p className="footer-note">Documenten blijven in deze browser. Maak een back-up als u ze wilt bewaren of meenemen.</p>
+      <p className="footer-note">Zonder account blijven documenten in deze browser. Log in om ze te synchroniseren, of maak een back-up.</p>
 
       {pendingDelete && (
         <Modal
@@ -275,7 +275,7 @@ export function Dashboard({
           <p>Er worden vijf voorbeelddocumenten toegevoegd. Bestaande documenten blijven bewaard.</p>
           <label className="check">
             <input type="checkbox" checked={replaceCompany} onChange={(event) => setReplaceCompany(event.target.checked)} />
-            <span>Bedrijfsgegevens vervangen door Autohuis De Linde</span>
+            <span>Mijn gegevens vervangen door Autohuis De Linde</span>
           </label>
         </Modal>
       )}

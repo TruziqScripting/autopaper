@@ -29,6 +29,7 @@ import { countryCode, vehicleMode, VEHICLE_ID_MODES } from './vehicleId';
 
 export const STORE_KEY = 'autopaper.store.v1';
 export const THEME_KEY = 'autopaper.theme';
+export const OWNER_KEY = 'autopaper.owner';
 
 const TYPES: DocumentType[] = ['factuur', 'offerte', 'verkoopverklaring', 'inkoopverklaring'];
 const VAT: VatMode[] = ['btw', 'marge'];
@@ -175,7 +176,9 @@ function sanitizeCompany(value: unknown): Company {
   const base = emptyCompany();
   if (!raw) return base;
   const logo = str(raw.logo, 1_500_000);
+  const idType = oneOf(raw.idType, ID_TYPES, '');
   return {
+    profileType: raw.profileType === 'particulier' ? 'particulier' : 'bedrijf',
     name: str(raw.name, 160),
     logo: logo.startsWith('data:image/') ? logo : '',
     address: str(raw.address, 160),
@@ -190,6 +193,8 @@ function sanitizeCompany(value: unknown): Company {
     paymentTermDays: clampDays(raw.paymentTermDays),
     footer: str(raw.footer, 800),
     signature: imageData(raw.signature),
+    idType: idType === '' ? '' : idType,
+    idNumber: str(raw.idNumber, 40),
   };
 }
 
@@ -204,10 +209,13 @@ function sanitizeCustomers(value: unknown): CustomerRecord[] {
     const key = `${party.kind}|${party.name.trim().toLowerCase().replace(/\s+/g, ' ')}`;
     if (party.name.trim().length < 2 || seen.has(key)) continue;
     seen.add(key);
+    const updatedAt = str(raw.updatedAt, 40) || new Date().toISOString();
     customers.push({
       id: str(raw.id, 80) || crypto.randomUUID(),
       party,
-      updatedAt: str(raw.updatedAt, 40) || new Date().toISOString(),
+      notes: str(raw.notes, 4000),
+      createdAt: str(raw.createdAt, 40) || updatedAt,
+      updatedAt,
     });
   }
   return customers;
@@ -239,6 +247,7 @@ export function sanitizeStore(value: unknown): Store {
   return {
     version: 1,
     company: sanitizeCompany(raw.company),
+    profileUpdatedAt: str(raw.profileUpdatedAt, 40),
     documents,
     counters: sanitizeCounters(raw.counters, documents),
     customers: sanitizeCustomers(raw.customers),
@@ -253,6 +262,59 @@ export function loadStore(): Store {
   } catch {
     return emptyStore();
   }
+}
+
+export function readOwner(): string {
+  try {
+    return localStorage.getItem(OWNER_KEY) ?? '';
+  } catch {
+    return '';
+  }
+}
+
+export function writeOwner(owner: string): void {
+  try {
+    if (owner) localStorage.setItem(OWNER_KEY, owner);
+    else localStorage.removeItem(OWNER_KEY);
+  } catch {
+    /* De browseropslag is niet beschikbaar. */
+  }
+}
+
+function stashKey(owner: string): string {
+  return `${STORE_KEY}.${owner}`;
+}
+
+/** Zet de lokale cache op het account dat gaat inloggen, zonder gegevens van een ander account te mengen. */
+export function activateOwner(nextOwner: string): { store: Store; switched: boolean } {
+  const currentOwner = readOwner();
+  const current = loadStore();
+  if (currentOwner === nextOwner) return { store: current, switched: false };
+  if (currentOwner) {
+    try {
+      localStorage.setItem(stashKey(currentOwner), JSON.stringify(current));
+    } catch {
+      /* Volle opslag: het vorige account blijft in het hoofdgeheugen tot deze sessie eindigt. */
+    }
+    writeOwner(nextOwner);
+    const raw = localStorage.getItem(stashKey(nextOwner));
+    if (!raw) {
+      const empty = emptyStore();
+      persistStore(empty);
+      return { store: empty, switched: true };
+    }
+    try {
+      const parsed = sanitizeStore(JSON.parse(raw));
+      persistStore(parsed);
+      return { store: parsed, switched: true };
+    } catch {
+      const empty = emptyStore();
+      persistStore(empty);
+      return { store: empty, switched: true };
+    }
+  }
+  writeOwner(nextOwner);
+  return { store: current, switched: false };
 }
 
 export function persistStore(store: Store): { ok: true } | { ok: false; message: string } {

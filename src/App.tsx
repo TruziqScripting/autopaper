@@ -1,12 +1,15 @@
 import { useCallback, useEffect, useRef, useState } from 'react';
 import { Loader2, Moon, Plus, Sun } from 'lucide-react';
-import type { AutoDocument, DocStatus, DocumentType, Party, Route, Store, ThemeMode } from './types';
+import type { AutoDocument, CustomerRecord, DocStatus, DocumentType, Party, Route, Store, ThemeMode } from './types';
+import { AccountButton } from './components/AccountButton';
+import { Customers } from './components/Customers';
 import { Dashboard } from './components/Dashboard';
 import { DocumentSheet } from './components/DocumentSheet';
 import { Editor } from './components/Editor';
 import { Settings } from './components/Settings';
 import { Menu, Modal, ToastView } from './components/ui';
-import { listCustomers, upsertCustomer } from './lib/customers';
+import { stampStore } from './lib/cloud';
+import { listCustomers, removeCustomer, saveCustomerRecord, upsertCustomer } from './lib/customers';
 import {
   bumpCounters,
   convertDocument,
@@ -18,6 +21,7 @@ import {
 import { downloadPdf, pdfFilename } from './lib/pdf';
 import { appendSample } from './lib/sample';
 import { exportPayload, loadStore, parseBackup, persistStore, THEME_KEY } from './lib/storage';
+import { useCloudSync } from './lib/useCloudSync';
 import { todayISO } from './lib/format';
 
 interface Toast {
@@ -42,12 +46,14 @@ export default function App() {
   const [pendingImport, setPendingImport] = useState<Store | null>(null);
   const paperRef = useRef<HTMLElement>(null);
   const toastTimer = useRef<number | null>(null);
+  const persistHold = useRef(false);
 
   const notify = useCallback((message: string, tone: 'ok' | 'err' = 'ok') => {
     setToast({ message, tone });
     if (toastTimer.current) window.clearTimeout(toastTimer.current);
     toastTimer.current = window.setTimeout(() => setToast(null), 4200);
   }, []);
+  const cloud = useCloudSync(store, setStore, notify, persistHold);
 
   const onPaper = useCallback((doc: AutoDocument | null) => {
     setPaperDoc(doc);
@@ -60,24 +66,28 @@ export default function App() {
   }, [theme]);
 
   useEffect(() => {
+    if (persistHold.current) return;
     const result = persistStore(store);
     if (!result.ok) notify(result.message, 'err');
   }, [store, notify]);
 
   useEffect(() => {
     const title = route.name === 'settings'
-      ? 'Bedrijfsgegevens — AutoPaper'
-      : route.name === 'editor'
-        ? 'Document — AutoPaper'
-        : 'AutoPaper — Voertuigdocumenten';
+      ? 'Mijn gegevens — AutoPaper'
+      : route.name === 'customers'
+        ? 'Klantboek — AutoPaper'
+        : route.name === 'editor'
+          ? 'Document — AutoPaper'
+          : 'AutoPaper — Voertuigdocumenten';
     document.title = title;
     window.scrollTo(0, 0);
   }, [route]);
 
-  function create(type: DocumentType) {
+  function create(type: DocumentType, party?: Party) {
     const created = createDocument(type, store);
-    setStore({ ...store, counters: created.counters, documents: [created.doc, ...store.documents] });
-    setRoute({ name: 'editor', id: created.doc.id });
+    const doc = party ? { ...created.doc, party: { ...party } } : created.doc;
+    setStore({ ...store, counters: created.counters, documents: [doc, ...store.documents] });
+    setRoute({ name: 'editor', id: doc.id });
   }
 
   function duplicate(id: string) {
@@ -126,6 +136,16 @@ export default function App() {
     }
     setStore((prev) => ({ ...prev, customers: upsertCustomer(prev.customers, party) }));
     notify(`${party.name.trim()} staat in het klantboek.`);
+  }
+
+  function saveRelation(record: CustomerRecord) {
+    setStore((prev) => ({ ...prev, customers: saveCustomerRecord(prev.customers, record) }));
+    notify(`${record.party.name.trim()} staat in het klantboek.`);
+  }
+
+  function deleteRelation(id: string) {
+    setStore((prev) => ({ ...prev, customers: removeCustomer(prev.customers, id) }));
+    notify('Relatie verwijderd uit het klantboek.');
   }
 
   function updateDocument(doc: AutoDocument) {
@@ -194,7 +214,8 @@ export default function App() {
         </button>
         <nav className="nav" aria-label="Hoofdmenu">
           <button type="button" className={route.name === 'dashboard' ? 'nav-link active' : 'nav-link'} aria-current={route.name === 'dashboard' ? 'page' : undefined} onClick={() => setRoute({ name: 'dashboard' })}>Overzicht</button>
-          <button type="button" className={route.name === 'settings' ? 'nav-link active' : 'nav-link'} aria-current={route.name === 'settings' ? 'page' : undefined} onClick={() => setRoute({ name: 'settings' })}>Bedrijfsgegevens</button>
+          <button type="button" className={route.name === 'customers' ? 'nav-link active' : 'nav-link'} aria-current={route.name === 'customers' ? 'page' : undefined} onClick={() => setRoute({ name: 'customers' })}>Klantboek</button>
+          <button type="button" className={route.name === 'settings' ? 'nav-link active' : 'nav-link'} aria-current={route.name === 'settings' ? 'page' : undefined} onClick={() => setRoute({ name: 'settings' })}>Mijn gegevens</button>
           <button
             type="button"
             className="nav-link"
@@ -203,18 +224,21 @@ export default function App() {
             onClick={() => setTheme(theme === 'dark' ? 'light' : 'dark')}
           >
             {theme === 'dark' ? <Sun size={16} /> : <Moon size={16} />}
-            Thema
+            <span className="theme-label">Thema</span>
           </button>
         </nav>
-        <Menu
-          label={<><Plus size={18} /> Nieuw document</>}
-          items={(['factuur', 'offerte', 'verkoopverklaring', 'inkoopverklaring'] as const).map((type) => ({
-            id: type,
-            title: DOC_TYPE_LABEL[type],
-            description: DOC_TYPE_HINT[type],
-            onClick: () => create(type),
-          }))}
-        />
+        <div className="topbar-actions">
+          <AccountButton email={cloud.email} phase={cloud.phase} ready={cloud.ready} />
+          <Menu
+            label={<><Plus size={18} /> <span className="new-doc-full">Nieuw document</span><span className="new-doc-short">Nieuw</span></>}
+            items={(['factuur', 'offerte', 'verkoopverklaring', 'inkoopverklaring'] as const).map((type) => ({
+              id: type,
+              title: DOC_TYPE_LABEL[type],
+              description: DOC_TYPE_HINT[type],
+              onClick: () => create(type),
+            }))}
+          />
+        </div>
       </header>
 
       <main className="no-print">
@@ -237,10 +261,19 @@ export default function App() {
             onSettings={() => setRoute({ name: 'settings' })}
           />
         )}
+        {route.name === 'customers' && (
+          <Customers
+            customers={store.customers}
+            onSave={saveRelation}
+            onDelete={deleteRelation}
+            onCreateDocument={create}
+          />
+        )}
         {route.name === 'settings' && (
           <Settings
             company={store.company}
-            onChange={(company) => setStore((prev) => ({ ...prev, company }))}
+            counters={store.counters}
+            onChange={(company) => setStore((prev) => ({ ...prev, company, profileUpdatedAt: new Date().toISOString() }))}
             onExport={exportBackup}
             onImport={requestImport}
             onNotify={notify}
@@ -305,13 +338,17 @@ export default function App() {
           danger
           onClose={() => setPendingImport(null)}
           onConfirm={() => {
-            setStore(pendingImport);
+            setStore(cloud.email ? stampStore(pendingImport) : pendingImport);
             setPendingImport(null);
             setRoute({ name: 'dashboard' });
             notify('Back-up teruggezet.');
           }}
         >
-          <p>Alle huidige documenten en bedrijfsgegevens in deze browser worden vervangen door de back-up ({pendingImport.documents.length} documenten).</p>
+          <p>
+            {cloud.email
+              ? `Alle huidige documenten en gegevens in deze browser en in uw account worden vervangen door de back-up (${pendingImport.documents.length} documenten).`
+              : `Alle huidige documenten en gegevens in deze browser worden vervangen door de back-up (${pendingImport.documents.length} documenten).`}
+          </p>
         </Modal>
       )}
       <ToastView toast={toast} />

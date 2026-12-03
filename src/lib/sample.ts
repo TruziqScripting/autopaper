@@ -12,6 +12,7 @@ function trade(partial: Omit<TradeIn, 'idMode' | 'euCountry' | 'vin'> & Partial<
 
 export function sampleCompany(): Company {
   return {
+    profileType: 'bedrijf',
     name: 'Autohuis De Linde',
     logo: '',
     address: 'Europalaan 12',
@@ -26,6 +27,8 @@ export function sampleCompany(): Company {
     paymentTermDays: 14,
     footer: 'Op al onze leveringen zijn onze algemene voorwaarden van toepassing. Het voertuig blijft eigendom van Autohuis De Linde tot de koopprijs volledig is voldaan.',
     signature: '',
+    idType: '',
+    idNumber: '',
   };
 }
 
@@ -41,9 +44,11 @@ function withNumber(base: AutoDocument, patch: Partial<AutoDocument>): AutoDocum
 
 export function appendSample(store: Store, replaceCompany: boolean): Store {
   const today = todayISO();
+  const replace = replaceCompany || !store.company.name.trim();
   let next: Store = {
     ...store,
-    company: replaceCompany || !store.company.name.trim() ? sampleCompany() : store.company,
+    company: replace ? sampleCompany() : store.company,
+    profileUpdatedAt: replace ? new Date().toISOString() : store.profileUpdatedAt,
     documents: [...store.documents],
   };
 
