@@ -1,0 +1,324 @@
+import { useCallback, useEffect, useRef, useState } from 'react';
+import { Loader2, Moon, Sun } from 'lucide-react';
+import type { AutoDocument, DocumentType, Route, Store, ThemeMode } from './types';
+import { Dashboard } from './components/Dashboard';
+import { DocumentSheet } from './components/DocumentSheet';
+import { Editor } from './components/Editor';
+import { Settings } from './components/Settings';
+import { Modal, ToastView } from './components/ui';
+import {
+  bumpCounters,
+  convertDocument,
+  createDocument,
+  duplicateDocument,
+} from './lib/documents';
+import { downloadPdf, pdfFilename } from './lib/pdf';
+import { appendSample } from './lib/sample';
+import { exportPayload, loadStore, parseBackup, persistStore, THEME_KEY } from './lib/storage';
+import { todayISO } from './lib/format';
+
+interface Toast {
+  message: string;
+  tone: 'ok' | 'err';
+}
+
+function readTheme(): ThemeMode {
+  const stored = localStorage.getItem(THEME_KEY);
+  if (stored === 'light' || stored === 'dark') return stored;
+  return window.matchMedia('(prefers-color-scheme: dark)').matches ? 'dark' : 'light';
+}
+
+export default function App() {
+  const [store, setStore] = useState<Store>(() => loadStore());
+  const [route, setRoute] = useState<Route>({ name: 'dashboard' });
+  const [theme, setTheme] = useState<ThemeMode>(() => readTheme());
+  const [toast, setToast] = useState<Toast | null>(null);
+  const [paperDoc, setPaperDoc] = useState<AutoDocument | null>(null);
+  const [pdfBusy, setPdfBusy] = useState(false);
+  const [exportDoc, setExportDoc] = useState<AutoDocument | null>(null);
+  const [pendingImport, setPendingImport] = useState<Store | null>(null);
+  const paperRef = useRef<HTMLElement>(null);
+  const toastTimer = useRef<number | null>(null);
+
+  const notify = useCallback((message: string, tone: 'ok' | 'err' = 'ok') => {
+    setToast({ message, tone });
+    if (toastTimer.current) window.clearTimeout(toastTimer.current);
+    toastTimer.current = window.setTimeout(() => setToast(null), 4200);
+  }, []);
+
+  const onPaper = useCallback((doc: AutoDocument | null) => {
+    setPaperDoc(doc);
+  }, []);
+
+  useEffect(() => {
+    document.documentElement.dataset.theme = theme;
+    localStorage.setItem(THEME_KEY, theme);
+    document.querySelector('meta[name="theme-color"]')?.setAttribute('content', theme === 'dark' ? '#0c0e13' : '#f3efe6');
+  }, [theme]);
+
+  useEffect(() => {
+    const result = persistStore(store);
+    if (!result.ok) notify(result.message, 'err');
+  }, [store, notify]);
+
+  useEffect(() => {
+    const title = route.name === 'settings'
+      ? 'Bedrijfsgegevens — AutoPaper'
+      : route.name === 'editor'
+        ? 'Document — AutoPaper'
+        : 'AutoPaper — Voertuigdocumenten';
+    document.title = title;
+    window.scrollTo(0, 0);
+  }, [route]);
+
+  function create(type: DocumentType) {
+    const created = createDocument(type, store);
+    setStore({ ...store, counters: created.counters, documents: [created.doc, ...store.documents] });
+    setRoute({ name: 'editor', id: created.doc.id });
+  }
+
+  function duplicate(id: string) {
+    const source = store.documents.find((doc) => doc.id === id);
+    if (!source) return;
+    const created = duplicateDocument(source, store);
+    setStore({ ...store, counters: created.counters, documents: [created.doc, ...store.documents] });
+    setRoute({ name: 'editor', id: created.doc.id });
+    notify(`Kopie ${created.doc.number} gemaakt.`);
+  }
+
+  function remove(id: string) {
+    setStore({ ...store, documents: store.documents.filter((doc) => doc.id !== id) });
+    if (route.name === 'editor' && route.id === id) setRoute({ name: 'dashboard' });
+    notify('Document verwijderd.');
+  }
+
+  function convert(id: string, target: 'factuur' | 'verkoopverklaring') {
+    const source = store.documents.find((doc) => doc.id === id);
+    if (!source || source.type !== 'offerte') return;
+    const created = convertDocument(source, target, store);
+    const now = created.doc.updatedAt;
+    setStore({
+      ...store,
+      counters: created.counters,
+      documents: [
+        created.doc,
+        ...store.documents.map((doc) => doc.id === id ? { ...doc, status: 'omgezet' as const, updatedAt: now } : doc),
+      ],
+    });
+    setRoute({ name: 'editor', id: created.doc.id });
+    notify(`Offerte omgezet naar ${target === 'factuur' ? 'factuur' : 'verkoopverklaring'} ${created.doc.number}.`);
+  }
+
+  function updateDocument(doc: AutoDocument) {
+    setStore((prev) => ({
+      ...prev,
+      counters: bumpCounters(prev.counters, doc.number),
+      documents: prev.documents.map((item) => item.id === doc.id ? { ...doc, updatedAt: new Date().toISOString() } : item),
+    }));
+  }
+
+  async function downloadCurrent() {
+    const node = paperRef.current;
+    if (!node || !paperDoc) {
+      notify('Het voorbeeld is nog niet klaar. Probeer het opnieuw.', 'err');
+      return;
+    }
+    setPdfBusy(true);
+    try {
+      await downloadPdf(node, pdfFilename(paperDoc));
+      notify('PDF gedownload.');
+    } catch {
+      notify('PDF maken is niet gelukt. Gebruik Afdrukken als alternatief.', 'err');
+    } finally {
+      setPdfBusy(false);
+    }
+  }
+
+  function exportBackup() {
+    const blob = new Blob([exportPayload(store)], { type: 'application/json' });
+    const url = URL.createObjectURL(blob);
+    const link = document.createElement('a');
+    link.href = url;
+    link.download = `autopaper-backup-${todayISO()}.json`;
+    link.click();
+    URL.revokeObjectURL(url);
+    notify('Back-up gedownload.');
+  }
+
+  function requestImport(file: File) {
+    const reader = new FileReader();
+    reader.onload = () => {
+      const parsed = parseBackup(String(reader.result ?? ''));
+      if (!parsed) {
+        notify('Dit bestand is geen geldige AutoPaper-back-up.', 'err');
+        return;
+      }
+      setPendingImport(parsed);
+    };
+    reader.onerror = () => notify('Het bestand kon niet worden gelezen.', 'err');
+    reader.readAsText(file);
+  }
+
+  const active = route.name === 'editor' ? store.documents.find((doc) => doc.id === route.id) : undefined;
+
+  return (
+    <div className="app">
+      <header className="topbar no-print">
+        <button type="button" className="brand" onClick={() => setRoute({ name: 'dashboard' })}>
+          <img className="brand-mark" src={`${import.meta.env.BASE_URL}autopaper-logo.png`} alt="" />
+          <span>
+            <strong>AutoPaper</strong>
+            <small>Voertuigdocumenten</small>
+          </span>
+        </button>
+        <nav className="nav" aria-label="Hoofdmenu">
+          <button type="button" className={route.name === 'dashboard' ? 'nav-link active' : 'nav-link'} onClick={() => setRoute({ name: 'dashboard' })}>Documenten</button>
+          <button type="button" className={route.name === 'settings' ? 'nav-link active' : 'nav-link'} onClick={() => setRoute({ name: 'settings' })}>Bedrijfsgegevens</button>
+        </nav>
+        <button
+          type="button"
+          className="icon-btn"
+          aria-label={theme === 'dark' ? 'Lichte modus' : 'Donkere modus'}
+          title={theme === 'dark' ? 'Lichte modus' : 'Donkere modus'}
+          onClick={() => setTheme(theme === 'dark' ? 'light' : 'dark')}
+        >
+          {theme === 'dark' ? <Sun size={18} /> : <Moon size={18} />}
+        </button>
+        <nav className="mobile-nav" aria-label="Mobiel menu">
+          <button type="button" className={route.name === 'dashboard' ? 'chip' : 'chip'} aria-pressed={route.name === 'dashboard'} onClick={() => setRoute({ name: 'dashboard' })}>Documenten</button>
+          <button type="button" className="chip" aria-pressed={route.name === 'settings'} onClick={() => setRoute({ name: 'settings' })}>Bedrijfsgegevens</button>
+        </nav>
+      </header>
+
+      <main className="no-print">
+        {route.name === 'dashboard' && (
+          <Dashboard
+            store={store}
+            onOpen={(id) => setRoute({ name: 'editor', id })}
+            onCreate={create}
+            onDuplicate={duplicate}
+            onDelete={remove}
+            onConvert={convert}
+            onPdf={setExportDoc}
+            onSample={(replaceCompany) => {
+              setStore((prev) => appendSample(prev, replaceCompany));
+              notify('Voorbeelddata geladen.');
+            }}
+            onExport={exportBackup}
+            onImport={requestImport}
+            onSettings={() => setRoute({ name: 'settings' })}
+          />
+        )}
+        {route.name === 'settings' && (
+          <Settings
+            company={store.company}
+            onChange={(company) => setStore((prev) => ({ ...prev, company }))}
+            onExport={exportBackup}
+            onImport={requestImport}
+            onNotify={notify}
+          />
+        )}
+        {route.name === 'editor' && active && (
+          <Editor
+            key={active.id}
+            doc={active}
+            company={store.company}
+            documents={store.documents}
+            pdfBusy={pdfBusy}
+            onChange={updateDocument}
+            onPaper={onPaper}
+            onBack={() => setRoute({ name: 'dashboard' })}
+            onDuplicate={() => duplicate(active.id)}
+            onDelete={() => remove(active.id)}
+            onConvert={(target) => convert(active.id, target)}
+            onPdf={() => void downloadCurrent()}
+            onPrint={() => window.print()}
+            onNotify={notify}
+          />
+        )}
+        {route.name === 'editor' && !active && (
+          <div className="page">
+            <h1>Document niet gevonden</h1>
+            <button type="button" className="btn" onClick={() => setRoute({ name: 'dashboard' })}>Terug naar overzicht</button>
+          </div>
+        )}
+      </main>
+
+      {paperDoc && (
+        <div className="capture-host" aria-hidden="true">
+          <DocumentSheet ref={paperRef} doc={paperDoc} company={store.company} />
+        </div>
+      )}
+      {exportDoc && (
+        <ExportHost
+          doc={exportDoc}
+          company={store.company}
+          onDone={() => {
+            setExportDoc(null);
+            notify('PDF gedownload.');
+          }}
+          onError={() => {
+            setExportDoc(null);
+            notify('PDF maken is niet gelukt. Open het document en gebruik Afdrukken.', 'err');
+          }}
+        />
+      )}
+      {pdfBusy && (
+        <div className="modal-back no-print">
+          <div className="pdf-busy"><Loader2 className="spin" size={18} /> PDF wordt gemaakt…</div>
+        </div>
+      )}
+      {pendingImport && (
+        <Modal
+          title="Back-up terugzetten?"
+          confirmLabel="Vervangen"
+          danger
+          onClose={() => setPendingImport(null)}
+          onConfirm={() => {
+            setStore(pendingImport);
+            setPendingImport(null);
+            setRoute({ name: 'dashboard' });
+            notify('Back-up teruggezet.');
+          }}
+        >
+          <p>Alle huidige documenten en bedrijfsgegevens in deze browser worden vervangen door de back-up ({pendingImport.documents.length} documenten).</p>
+        </Modal>
+      )}
+      <ToastView toast={toast} />
+    </div>
+  );
+}
+
+function ExportHost({
+  doc,
+  company,
+  onDone,
+  onError,
+}: {
+  doc: AutoDocument;
+  company: Store['company'];
+  onDone: () => void;
+  onError: () => void;
+}) {
+  const ref = useRef<HTMLElement>(null);
+  const done = useRef(onDone);
+  const fail = useRef(onError);
+  done.current = onDone;
+  fail.current = onError;
+
+  useEffect(() => {
+    const node = ref.current;
+    if (!node) return;
+    let cancel = false;
+    downloadPdf(node, pdfFilename(doc))
+      .then(() => { if (!cancel) done.current(); })
+      .catch(() => { if (!cancel) fail.current(); });
+    return () => { cancel = true; };
+  }, [doc]);
+
+  return (
+    <div className="capture-host" aria-hidden="true">
+      <DocumentSheet ref={ref} doc={doc} company={company} />
+    </div>
+  );
+}
