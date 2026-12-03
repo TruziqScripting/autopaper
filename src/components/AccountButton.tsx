@@ -1,6 +1,6 @@
 import { useCallback, useEffect, useLayoutEffect, useRef, useState, type FormEvent } from 'react';
 import { createPortal } from 'react-dom';
-import { Eye, EyeOff, KeyRound, Loader2, LogOut } from 'lucide-react';
+import { Eye, EyeOff, KeyRound, Loader2, LogOut, Trash2 } from 'lucide-react';
 import { SYNC_LABEL, type SyncPhase } from '../lib/cloud';
 import { authRedirectError, authReturnUrl, passwordRecoveryPending, subscribePasswordRecovery, supabase } from '../lib/supabase';
 import { Field, Segmented } from './ui';
@@ -9,6 +9,8 @@ interface AccountButtonProps {
   email: string | null;
   phase: SyncPhase;
   ready: boolean;
+  onOpenPrivacy: () => void;
+  onDeleteAccount: () => void;
 }
 
 type AuthMode = 'login' | 'register' | 'forgot';
@@ -137,7 +139,7 @@ function PasswordField({
   );
 }
 
-export function AccountButton({ email, phase, ready }: AccountButtonProps) {
+export function AccountButton({ email, phase, ready, onOpenPrivacy, onDeleteAccount }: AccountButtonProps) {
   const [loginOpen, setLoginOpen] = useState(Boolean(authRedirectError));
   const [recoveryOpen, setRecoveryOpen] = useState(passwordRecoveryPending);
   const [menuOpen, setMenuOpen] = useState(false);
@@ -511,6 +513,17 @@ export function AccountButton({ email, phase, ready }: AccountButtonProps) {
           <button type="button" role="menuitem" onClick={() => void signOut()}>
             <strong><LogOut size={14} /> Uitloggen</strong>
           </button>
+          <button
+            type="button"
+            role="menuitem"
+            className="menu-danger"
+            onClick={() => {
+              setMenuOpen(false);
+              onDeleteAccount();
+            }}
+          >
+            <strong><Trash2 size={14} /> Account verwijderen</strong>
+          </button>
         </div>,
         document.body,
       )}
@@ -662,6 +675,9 @@ export function AccountButton({ email, phase, ready }: AccountButtonProps) {
                 </div>
               </form>
             )}
+            <p className="privacy-inline">
+              <button type="button" onClick={onOpenPrivacy}>Lees onze Privacyverklaring</button>
+            </p>
           </div>
         </div>
       )}

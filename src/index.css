@@ -428,6 +428,9 @@ button.badge:focus-visible { outline: 2px solid var(--ring); outline-offset: 2px
 .menu-pop button:hover { background: var(--accent-soft); }
 .menu-pop strong { font-size: 14px; }
 .menu-pop span { color: var(--muted); font-size: 12px; }
+.menu-pop button.menu-danger,
+.menu-pop button.menu-danger strong { color: var(--danger); }
+.menu-pop button.menu-danger:hover { background: var(--danger-soft); }
 
 .modal-back {
   position: fixed;
@@ -608,6 +611,99 @@ button.badge:focus-visible { outline: 2px solid var(--ring); outline-offset: 2px
   .relation-grid { grid-template-columns: 1fr 1fr; }
 }
 .modal-actions { display: flex; justify-content: flex-end; gap: 8px; flex-wrap: wrap; margin-top: 16px; }
+.modal .field-error { color: var(--danger); }
+.modal .field-ok { color: var(--ok); }
+
+.privacy-foot {
+  display: flex;
+  justify-content: center;
+  padding: 4px 16px calc(20px + env(safe-area-inset-bottom));
+}
+main > .privacy-foot { margin-top: -28px; }
+.privacy-foot button,
+.privacy-inline button {
+  background: transparent;
+  border: 0;
+  color: var(--muted);
+  font-size: 13px;
+  font-weight: 650;
+  text-decoration: underline;
+  text-underline-offset: 3px;
+  padding: 10px 12px;
+  min-height: 44px;
+}
+.privacy-foot button:hover,
+.privacy-inline button:hover { color: var(--text); }
+.privacy-foot button:focus-visible,
+.privacy-inline button:focus-visible,
+.menu-pop button.menu-danger:focus-visible {
+  outline: 2px solid var(--ring);
+  outline-offset: 2px;
+}
+.privacy-foot-editor,
+.privacy-foot-preview { padding: 8px 0 4px; }
+.modal .privacy-inline { margin: 14px 0 0; text-align: center; }
+
+.privacy-modal {
+  width: min(680px, 100%);
+  max-height: calc(100dvh - 32px - env(safe-area-inset-top) - env(safe-area-inset-bottom));
+  display: flex;
+  flex-direction: column;
+  padding: 0;
+  overflow: hidden;
+}
+.privacy-head {
+  display: flex;
+  justify-content: space-between;
+  align-items: flex-start;
+  gap: 12px;
+  padding: 18px 18px 8px;
+  flex: 0 0 auto;
+}
+.privacy-head h2 { margin-bottom: 0; }
+.privacy-head .privacy-updated { margin: 4px 0 0; font-size: 12px; color: var(--muted); }
+.privacy-body {
+  overflow: auto;
+  -webkit-overflow-scrolling: touch;
+  overscroll-behavior: contain;
+  padding: 6px 22px 22px;
+}
+.privacy-body h3 {
+  margin: 18px 0 6px;
+  font-size: 15px;
+  letter-spacing: -0.02em;
+}
+.privacy-body section:first-child h3 { margin-top: 4px; }
+.privacy-modal .privacy-body p { margin: 0 0 8px; }
+.privacy-body ul {
+  margin: 0 0 8px;
+  padding-left: 1.15em;
+  display: grid;
+  gap: 6px;
+}
+.privacy-body li { color: var(--muted); }
+.privacy-body strong { color: var(--text); }
+
+.delete-list {
+  margin: 0 0 14px;
+  padding-left: 1.15em;
+  display: grid;
+  gap: 4px;
+  color: var(--text);
+}
+.delete-dialog .field-error { margin-top: 10px; }
+.delete-dialog .btn-danger[aria-busy="true"] { opacity: 1; }
+
+.btn-danger-quiet {
+  background: transparent;
+  color: var(--danger);
+  border-color: transparent;
+}
+.btn-danger-quiet:hover { background: var(--danger-soft); }
+
+.privacy-card { margin-top: 16px; }
+.privacy-card h2 { margin: 0; font-size: 16px; letter-spacing: -0.02em; }
+.privacy-card .btn { white-space: normal; text-align: center; }
 .check { display: flex; gap: 10px; align-items: flex-start; font-weight: 600; }
 .check input { width: 18px; height: 18px; margin-top: 2px; accent-color: var(--accent); }
 
@@ -1193,6 +1289,7 @@ textarea.control { height: auto; min-height: 88px; padding: 10px 12px; resize: v
 
 @media (min-width: 1100px) {
   .mobile-tabs, .dock { display: none; }
+  .privacy-foot-preview { display: none; }
   .app-editor .toast { bottom: max(18px, env(safe-area-inset-bottom)); }
   .editor-layout {
     display: grid;
@@ -1227,6 +1324,8 @@ textarea.control { height: auto; min-height: 88px; padding: 10px 12px; resize: v
 
 @media (max-width: 860px) {
   .settings-layout { grid-template-columns: 1fr; }
+  .privacy-card .actions { flex-direction: column; align-items: stretch; }
+  .privacy-card .btn { width: 100%; }
   .page { width: auto; margin-inline: 14px; padding-top: 12px; }
   .toolbar { align-items: stretch; }
   .search { flex: 1 1 100%; }
