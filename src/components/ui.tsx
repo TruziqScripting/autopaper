@@ -1,36 +1,192 @@
 import { useCallback, useEffect, useLayoutEffect, useRef, useState, type ReactNode } from 'react';
 import { createPortal } from 'react-dom';
 import { AlertCircle, Check } from 'lucide-react';
-import { digitsOnly, formatEuroPlain, formatKenteken, parseEuroInput } from '../lib/format';
+import { digitsOnly, displayNlKenteken, formatEuroPlain, formatEuKenteken, formatKenteken, formatVin, parseEuroInput } from '../lib/format';
 import { SHEET_HEIGHT, SHEET_WIDTH } from '../lib/pdf';
+import type { Vehicle } from '../types';
+import { EU_COUNTRIES, countryCode, emptyIdentifier, vehicleMode, vinStatus } from '../lib/vehicleId';
 
 export function cx(...parts: Array<string | false | null | undefined>): string {
   return parts.filter(Boolean).join(' ');
 }
 
-export function EuBadge() {
+function StarRing() {
   const star = 'M0,-1.05 L0.25,-0.32 L1,-0.32 L0.4,0.12 L0.62,0.86 L0,0.4 L-0.62,0.86 L-0.4,0.12 L-1,-0.32 L-0.25,-0.32 Z';
   return (
-    <svg className="eu-svg" viewBox="0 0 40 56" aria-hidden="true">
-      <rect width="40" height="56" fill="#003399" />
-      <g fill="#FFCC00" transform="translate(20 18)">
+    <svg className="euroband-stars" viewBox="0 0 24 24" aria-hidden="true">
+      <g fill="#FFCC00" transform="translate(12 12)">
         {Array.from({ length: 12 }, (_, index) => (
-          <path key={index} d={star} transform={`rotate(${index * 30}) translate(0 -8) scale(2.05)`} />
+          <path key={index} d={star} transform={`rotate(${index * 30}) translate(0 -7.2) scale(1.15)`} />
         ))}
       </g>
-      <text x="20" y="48" textAnchor="middle" fontSize="12" fontFamily="Outfit, sans-serif" fontWeight="700" fill="#ffffff">NL</text>
     </svg>
   );
 }
 
-export function Plate({ value, size = 'md' }: { value: string; size?: 'sm' | 'md' | 'lg' }) {
-  const text = formatKenteken(value);
-  if (!text) return null;
+export function Euroband({ code }: { code: string }) {
+  const label = (code.trim().toUpperCase().slice(0, 2) || 'EU');
   return (
-    <span className={`plate plate-${size}`}>
-      <EuBadge />
+    <span className="euroband" aria-hidden="true">
+      <StarRing />
+      <span className="euroband-code">{label}</span>
+    </span>
+  );
+}
+
+export function Plate({
+  value,
+  size = 'md',
+  tone = 'nl',
+  country = 'NL',
+}: {
+  value: string;
+  size?: 'sm' | 'md' | 'lg';
+  tone?: 'nl' | 'eu';
+  country?: string;
+}) {
+  const text = tone === 'eu' ? value.trim().toUpperCase() : displayNlKenteken(value);
+  if (!text) return null;
+  const code = tone === 'eu' ? countryCode(country) : 'NL';
+  const label = tone === 'eu' ? `EU-kenteken ${code} ${text}` : `Kenteken ${text}`;
+  return (
+    <span className={cx('plate', `plate-${size}`, tone === 'eu' && 'plate-eu')} role="img" aria-label={label}>
+      <Euroband code={code} />
       <span className="plate-text">{text}</span>
     </span>
+  );
+}
+
+export function VinBadge({ value, size = 'md' }: { value: string; size?: 'sm' | 'md' | 'lg' }) {
+  const text = value.trim().toUpperCase();
+  if (!text) return null;
+  return (
+    <span className={`vin-badge vin-badge-${size}`} role="img" aria-label={`Chassisnummer ${text}`}>
+      <span className="vin-tag">VIN</span>
+      <span className="vin-text">{text}</span>
+    </span>
+  );
+}
+
+export function VehicleMark({
+  vehicle,
+  size = 'md',
+  showEmpty = false,
+}: {
+  vehicle: Vehicle;
+  size?: 'sm' | 'md' | 'lg';
+  showEmpty?: boolean;
+}) {
+  const mode = vehicleMode(vehicle);
+  if (mode === 'vin') {
+    if (!vehicle.vin.trim()) return showEmpty ? <span className="muted">{emptyIdentifier(vehicle)}</span> : null;
+    return <VinBadge value={vehicle.vin} size={size} />;
+  }
+  if (!vehicle.kenteken.trim()) return showEmpty ? <span className="muted">{emptyIdentifier(vehicle)}</span> : null;
+  if (mode === 'eu') return <Plate value={vehicle.kenteken} size={size} tone="eu" country={vehicle.euCountry} />;
+  return <Plate value={vehicle.kenteken} size={size} />;
+}
+
+export function PlateField({
+  id,
+  tone,
+  country = 'NL',
+  value,
+  placeholder,
+  onChange,
+}: {
+  id: string;
+  tone: 'nl' | 'eu';
+  country?: string;
+  value: string;
+  placeholder: string;
+  onChange: (value: string) => void;
+}) {
+  const code = tone === 'eu' ? countryCode(country) : 'NL';
+  return (
+    <label className={cx('plate-field', tone === 'eu' && 'plate-eu')}>
+      <Euroband code={code} />
+      <input
+        id={id}
+        value={value}
+        placeholder={placeholder}
+        aria-label={tone === 'eu' ? 'EU-kenteken' : 'Kenteken'}
+        autoCapitalize="characters"
+        autoCorrect="off"
+        autoComplete="off"
+        spellCheck={false}
+        maxLength={tone === 'eu' ? 16 : 8}
+        onChange={(event) => onChange(tone === 'eu' ? formatEuKenteken(event.target.value) : formatKenteken(event.target.value))}
+      />
+    </label>
+  );
+}
+
+export function VinField({
+  id,
+  value,
+  onChange,
+}: {
+  id: string;
+  value: string;
+  onChange: (value: string) => void;
+}) {
+  const status = vinStatus(value);
+  return (
+    <div className="vin-field">
+      <span className="vin-tag" aria-hidden="true">VIN</span>
+      <input
+        id={id}
+        value={value}
+        placeholder="WVWZZZ1KZAW123456"
+        aria-label="Chassisnummer"
+        autoCapitalize="characters"
+        autoCorrect="off"
+        autoComplete="off"
+        spellCheck={false}
+        maxLength={17}
+        onChange={(event) => onChange(formatVin(event.target.value))}
+      />
+      <span className={cx('vin-count', status.tone === 'ok' && 'is-ok', status.tone === 'warn' && 'is-warn')}>{status.countLabel}</span>
+    </div>
+  );
+}
+
+export function CountrySelect({
+  id,
+  value,
+  onChange,
+  pills = true,
+}: {
+  id: string;
+  value: string;
+  onChange: (code: string) => void;
+  pills?: boolean;
+}) {
+  const code = countryCode(value);
+  return (
+    <div className="country-select">
+      <select id={id} className="control" value={code} onChange={(event) => onChange(event.target.value)}>
+        {EU_COUNTRIES.map((country) => (
+          <option key={country.code} value={country.code}>{country.code} — {country.name}</option>
+        ))}
+      </select>
+      {pills && (
+        <div className="country-pills" role="group" aria-label="Landcodes">
+          {EU_COUNTRIES.map((country) => (
+            <button
+              key={country.code}
+              type="button"
+              className="chip country-pill"
+              aria-pressed={code === country.code}
+              title={country.name}
+              onClick={() => onChange(country.code)}
+            >
+              {country.code}
+            </button>
+          ))}
+        </div>
+      )}
+    </div>
   );
 }
 
@@ -117,14 +273,16 @@ export function Segmented<T extends string>({
   value,
   options,
   onChange,
+  className,
 }: {
   label: string;
   value: T;
   options: Array<{ value: T; label: string }>;
   onChange: (value: T) => void;
+  className?: string;
 }) {
   return (
-    <div className="segmented" role="group" aria-label={label}>
+    <div className={cx('segmented', className)} role="group" aria-label={label}>
       {options.map((option) => (
         <button key={option.value} type="button" aria-pressed={value === option.value} onClick={() => onChange(option.value)}>
           {option.label}

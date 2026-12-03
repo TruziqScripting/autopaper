@@ -10,6 +10,8 @@ export type PartyKind = 'particulier' | 'bedrijf';
 
 export type IdType = '' | 'paspoort' | 'identiteitskaart' | 'rijbewijs' | 'verblijfsvergunning';
 
+export type VehicleIdMode = 'nl' | 'eu' | 'vin';
+
 export interface Company {
   name: string;
   logo: string;
@@ -42,6 +44,8 @@ export interface Party {
 }
 
 export interface Vehicle {
+  idMode: VehicleIdMode;
+  euCountry: string;
   kenteken: string;
   merk: string;
   model: string;
@@ -62,7 +66,10 @@ export interface LineItem {
 
 export interface TradeIn {
   enabled: boolean;
+  idMode: VehicleIdMode;
+  euCountry: string;
   kenteken: string;
+  vin: string;
   description: string;
   kilometerstand: string;
   value: number;

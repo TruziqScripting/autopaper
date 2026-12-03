@@ -8,9 +8,10 @@ import {
   payableLabel,
   PAYMENT_LABEL,
 } from '../lib/documents';
-import { formatDate, formatEuro, formatIban, formatKenteken, formatKm, initials, joinParts } from '../lib/format';
+import { formatDate, formatEuro, formatIban, formatKm, initials, joinParts } from '../lib/format';
 import { calcTotals } from '../lib/money';
-import { Plate } from './ui';
+import { hasIdentifier, missingIdentifier, tradeIdentifier, tradeMention, vehicleCaption, vehicleMode } from '../lib/vehicleId';
+import { VehicleMark } from './ui';
 
 const MARGE_NOTICE = 'Bijzondere regeling – gebruikte goederen (margeregeling), geen btw aftrekbaar';
 
@@ -48,16 +49,18 @@ export const DocumentSheet = forwardRef<HTMLElement, { doc: AutoDocument; compan
     company.btw ? `Btw ${company.btw}` : '',
   ]);
   const vehicleTitle = joinParts([doc.vehicle.merk, doc.vehicle.model], ' ') || 'Voertuig';
+  const mode = vehicleMode(doc.vehicle);
+  const caption = vehicleCaption(doc.vehicle);
   const specs: Array<[string, string]> = [
     ['Bouwjaar', doc.vehicle.bouwjaar],
     ['Kilometerstand', formatKm(doc.vehicle.kilometerstand)],
     ['Brandstof', doc.vehicle.brandstof],
     ['Kleur', doc.vehicle.kleur],
-    ['VIN', doc.vehicle.vin],
+    ...(mode === 'vin' ? [] : [['Chassisnummer', doc.vehicle.vin.trim().toUpperCase()] as [string, string]]),
     ['Meldcode', doc.vehicle.meldcode],
     ['APK tot', formatDate(doc.vehicle.apkVervaldatum)],
   ].filter((entry): entry is [string, string] => Boolean(entry[1]));
-  const tradeLabel = joinParts(['Inruil', formatKenteken(doc.tradeIn.kenteken), doc.tradeIn.description]);
+  const tradeLabel = joinParts(['Inruil', tradeIdentifier(doc.tradeIn), doc.tradeIn.description]);
   const payable = formatEuro(totals.payable);
   const regime = doc.type === 'inkoopverklaring' ? '' : doc.vatMode === 'marge' ? 'Margeregeling' : 'Btw 21%';
 
@@ -69,8 +72,9 @@ export const DocumentSheet = forwardRef<HTMLElement, { doc: AutoDocument; compan
       ? `Hierbij bieden wij u vrijblijvend het volgende aan. Deze offerte is geldig tot ${formatDate(doc.validUntil)}. Aan aanbiedingen na deze datum kunnen geen rechten worden ontleend.`
       : 'Hierbij bieden wij u vrijblijvend het volgende aan.');
   } else if (doc.type === 'verkoopverklaring') {
+    const mention = tradeMention(doc.tradeIn);
     const trade = doc.tradeIn.enabled
-      ? ` In mindering komt de inruil van ${doc.tradeIn.description || 'het ingeruilde voertuig'}${doc.tradeIn.kenteken ? ` (${formatKenteken(doc.tradeIn.kenteken)})` : ''} voor ${formatEuro(totals.tradeIn)}.`
+      ? ` In mindering komt de inruil van ${doc.tradeIn.description || 'het ingeruilde voertuig'}${mention ? ` (${mention})` : ''} voor ${formatEuro(totals.tradeIn)}.`
       : '';
     const regimeText = doc.vatMode === 'marge'
       ? MARGE_NOTICE
@@ -154,14 +158,15 @@ export const DocumentSheet = forwardRef<HTMLElement, { doc: AutoDocument; compan
         </div>
         <div className="sheet-card">
           <div className="sheet-label">Voertuig</div>
-          {doc.vehicle.kenteken ? <Plate value={doc.vehicle.kenteken} size="lg" /> : <div className="sheet-missing">Kenteken nog niet ingevuld</div>}
+          {caption && <div className="sheet-id-caption">{caption}</div>}
+          {hasIdentifier(doc.vehicle) ? <VehicleMark vehicle={doc.vehicle} size="lg" /> : <div className="sheet-missing">{missingIdentifier(doc.vehicle)}</div>}
           <div className="sheet-vehicle-title">{vehicleTitle}</div>
           {specs.length > 0 && (
             <dl className="sheet-specs">
               {specs.map(([label, value]) => (
                 <div key={label} style={{ display: 'contents' }}>
                   <dt>{label}</dt>
-                  <dd>{value}</dd>
+                  <dd className={label === 'Chassisnummer' ? 'sheet-mono-id' : undefined}>{value}</dd>
                 </div>
               ))}
             </dl>

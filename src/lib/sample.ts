@@ -1,6 +1,14 @@
-import type { AutoDocument, Company, Store } from '../types';
+import type { AutoDocument, Company, Store, TradeIn, Vehicle } from '../types';
 import { createDocument } from './documents';
 import { addDaysISO, todayISO } from './format';
+
+function vehicle(partial: Omit<Vehicle, 'idMode' | 'euCountry'> & Partial<Pick<Vehicle, 'idMode' | 'euCountry'>>): Vehicle {
+  return { idMode: 'nl', euCountry: 'DE', ...partial };
+}
+
+function trade(partial: Omit<TradeIn, 'idMode' | 'euCountry' | 'vin'> & Partial<Pick<TradeIn, 'idMode' | 'euCountry' | 'vin'>>): TradeIn {
+  return { idMode: 'nl', euCountry: 'DE', vin: '', ...partial };
+}
 
 export function sampleCompany(): Company {
   return {
@@ -48,7 +56,7 @@ export function appendSample(store: Store, replaceCompany: boolean): Store {
       priceIncludesVat: true,
       vehiclePrice: 14950,
       updatedAt: new Date().toISOString(),
-      vehicle: {
+      vehicle: vehicle({
         kenteken: 'K-452-LX',
         merk: 'Volkswagen',
         model: 'Golf 1.5 TSI',
@@ -59,7 +67,7 @@ export function appendSample(store: Store, replaceCompany: boolean): Store {
         kleur: 'Grijs',
         meldcode: '4821',
         apkVervaldatum: '2027-06-12',
-      },
+      }),
       party: {
         kind: 'particulier',
         name: 'Jan de Vries',
@@ -78,13 +86,13 @@ export function appendSample(store: Store, replaceCompany: boolean): Store {
         { id: 'aflever', description: 'Afleverkosten', amount: 295 },
         { id: 'garantie', description: 'Garantiepakket 12 maanden', amount: 495 },
       ],
-      tradeIn: {
+      tradeIn: trade({
         enabled: true,
         kenteken: '64-ZF-PG',
         description: 'Fiat Punto',
         kilometerstand: '186400',
         value: 1500,
-      },
+      }),
       paymentMethod: 'bank',
       notes: 'Aflevering inclusief wasbeurt en een volle tank.',
     }),
@@ -97,8 +105,9 @@ export function appendSample(store: Store, replaceCompany: boolean): Store {
       priceIncludesVat: true,
       vehiclePrice: 8750,
       updatedAt: new Date(Date.now() - 120_000).toISOString(),
-      vehicle: {
-        kenteken: '8-KZK-45',
+      vehicle: vehicle({
+        idMode: 'vin',
+        kenteken: '',
         merk: 'BMW',
         model: '320d',
         bouwjaar: '2014',
@@ -108,7 +117,7 @@ export function appendSample(store: Store, replaceCompany: boolean): Store {
         kleur: 'Zwart',
         meldcode: '9033',
         apkVervaldatum: '2026-11-02',
-      },
+      }),
       party: {
         kind: 'particulier',
         name: 'Sandra Bakker',
@@ -135,8 +144,10 @@ export function appendSample(store: Store, replaceCompany: boolean): Store {
       priceIncludesVat: true,
       vehiclePrice: 23450,
       updatedAt: new Date(Date.now() - 30_000).toISOString(),
-      vehicle: {
-        kenteken: 'G-203-BK',
+      vehicle: vehicle({
+        idMode: 'eu',
+        euCountry: 'DE',
+        kenteken: 'B-AB 1234',
         merk: 'Audi',
         model: 'A3 Sportback 35 TFSI',
         bouwjaar: '2021',
@@ -146,7 +157,7 @@ export function appendSample(store: Store, replaceCompany: boolean): Store {
         kleur: 'Wit',
         meldcode: '2219',
         apkVervaldatum: '2027-03-28',
-      },
+      }),
       party: {
         kind: 'bedrijf',
         name: 'Hendriks Installatie B.V.',
@@ -162,13 +173,15 @@ export function appendSample(store: Store, replaceCompany: boolean): Store {
         idNumber: '',
       },
       lineItems: [{ id: 'wielen', description: 'Winterwielen 17 inch', amount: 890 }],
-      tradeIn: {
+      tradeIn: trade({
         enabled: true,
-        kenteken: 'H-721-PN',
+        idMode: 'eu',
+        euCountry: 'BE',
+        kenteken: '1-ABC-234',
         description: 'Volkswagen Polo (schatting)',
         kilometerstand: '98000',
         value: 4500,
-      },
+      }),
       paymentMethod: 'bank',
       notes: 'Inruilwaarde is een schatting en wordt definitief na inspectie in de werkplaats.',
     }),
@@ -181,7 +194,7 @@ export function appendSample(store: Store, replaceCompany: boolean): Store {
       priceIncludesVat: true,
       vehiclePrice: 18900,
       updatedAt: new Date(Date.now() - 90_000).toISOString(),
-      vehicle: {
+      vehicle: vehicle({
         kenteken: 'K-882-RT',
         merk: 'Kia',
         model: 'Niro 1.6 GDi Hybrid',
@@ -192,7 +205,7 @@ export function appendSample(store: Store, replaceCompany: boolean): Store {
         kleur: 'Blauw',
         meldcode: '7740',
         apkVervaldatum: '2028-01-19',
-      },
+      }),
       party: {
         kind: 'particulier',
         name: 'Lotte Vermeulen',
@@ -219,7 +232,7 @@ export function appendSample(store: Store, replaceCompany: boolean): Store {
       priceIncludesVat: true,
       vehiclePrice: 4250,
       updatedAt: new Date(Date.now() - 150_000).toISOString(),
-      vehicle: {
+      vehicle: vehicle({
         kenteken: '12-RT-KG',
         merk: 'Peugeot',
         model: '208 1.2 PureTech',
@@ -230,7 +243,7 @@ export function appendSample(store: Store, replaceCompany: boolean): Store {
         kleur: 'Rood',
         meldcode: '3358',
         apkVervaldatum: '2026-09-04',
-      },
+      }),
       party: {
         kind: 'particulier',
         name: 'Mohammed El Amrani',

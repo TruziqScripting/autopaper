@@ -8,7 +8,8 @@ Nederlandse webapp voor autobedrijven en verkopers. Maak verkoopfacturen (btw en
 - Verkoopverklaring / koopovereenkomst met garantie en handtekeningen
 - Inkoopverklaring met legitimatie en eigendomsverklaring
 - Offerte met geldigheid en omzetten naar factuur of verkoopverklaring
-- Kenteken als Nederlands geel plaatje, optioneel aanvullen via RDW Open Data
+- Kenteken als Nederlands geel plaatje, Europees wit plaatje met landcode, of chassisnummer (VIN)
+- RDW-opvraag voor Nederlandse kentekens en VIN-decoder voor chassisnummers
 - Bedrijfsgegevens met logo, automatisch op elk document
 - Donkere en lichte modus, geschikt voor telefoon en desktop
 - Back-up en terugzetten als JSON-bestand

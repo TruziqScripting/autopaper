@@ -2,10 +2,11 @@ import { useMemo, useRef, useState } from 'react';
 import { Download, FileInput, Search, Upload } from 'lucide-react';
 import type { AutoDocument, DocumentType, Store } from '../types';
 import { DOC_TYPE_LABEL, STATUS_LABEL } from '../lib/documents';
-import { formatDate, formatEuro, normalizeKenteken } from '../lib/format';
+import { formatDate, formatEuro } from '../lib/format';
 import { calcTotals } from '../lib/money';
 import { isCompanyEmpty } from '../lib/storage';
-import { Modal, Plate } from './ui';
+import { documentMatchesQuery } from '../lib/vehicleId';
+import { Modal, VehicleMark } from './ui';
 
 const FILTERS: Array<{ id: 'alle' | DocumentType; label: string }> = [
   { id: 'alle', label: 'Alle' },
@@ -49,25 +50,10 @@ export function Dashboard({
   const fileRef = useRef<HTMLInputElement>(null);
 
   const documents = useMemo(() => {
-    const needle = query.trim().toLowerCase();
-    const plate = normalizeKenteken(query);
     return [...store.documents]
       .sort((a, b) => b.updatedAt.localeCompare(a.updatedAt))
       .filter((doc) => filter === 'alle' || doc.type === filter)
-      .filter((doc) => {
-        if (!needle) return true;
-        const haystack = [
-          doc.number,
-          doc.party.name,
-          doc.party.city,
-          doc.vehicle.merk,
-          doc.vehicle.model,
-          doc.vehicle.kenteken,
-          normalizeKenteken(doc.vehicle.kenteken),
-          doc.vehicle.vin,
-        ].join(' ').toLowerCase();
-        return haystack.includes(needle) || (plate.length >= 2 && normalizeKenteken(doc.vehicle.kenteken).includes(plate));
-      });
+      .filter((doc) => documentMatchesQuery(doc, query));
   }, [store.documents, query, filter]);
 
   const openInvoices = store.documents.filter((doc) => doc.type === 'factuur' && doc.status === 'openstaand');
@@ -113,7 +99,7 @@ export function Dashboard({
           <input
             value={query}
             onChange={(event) => setQuery(event.target.value)}
-            placeholder="Kenteken, klant of nummer"
+            placeholder="Kenteken, chassisnummer, klant of nummer"
             aria-label="Zoeken"
           />
         </label>
@@ -175,7 +161,7 @@ export function Dashboard({
                     {doc.party.city ? <span className="muted">{doc.party.city}</span> : null}
                   </div>
                   <div className="doc-car">
-                    {doc.vehicle.kenteken ? <Plate value={doc.vehicle.kenteken} size="sm" /> : <span className="muted">Geen kenteken</span>}
+                    <VehicleMark vehicle={doc.vehicle} size="sm" showEmpty />
                     <span className="muted">{vehicleName}</span>
                   </div>
                 </button>
