@@ -1,11 +1,11 @@
 import { useMemo, useRef, useState } from 'react';
-import { Copy, Download, FileInput, Pencil, Plus, Search, Trash2, Upload } from 'lucide-react';
+import { Download, FileInput, Search, Upload } from 'lucide-react';
 import type { AutoDocument, DocumentType, Store } from '../types';
-import { DOC_TYPE_HINT, DOC_TYPE_LABEL, STATUS_LABEL } from '../lib/documents';
+import { DOC_TYPE_LABEL, STATUS_LABEL } from '../lib/documents';
 import { formatDate, formatEuro, normalizeKenteken } from '../lib/format';
 import { calcTotals } from '../lib/money';
 import { isCompanyEmpty } from '../lib/storage';
-import { Menu, Modal, Plate } from './ui';
+import { Modal, Plate } from './ui';
 
 const FILTERS: Array<{ id: 'alle' | DocumentType; label: string }> = [
   { id: 'alle', label: 'Alle' },
@@ -18,7 +18,6 @@ const FILTERS: Array<{ id: 'alle' | DocumentType; label: string }> = [
 interface DashboardProps {
   store: Store;
   onOpen: (id: string) => void;
-  onCreate: (type: DocumentType) => void;
   onDuplicate: (id: string) => void;
   onDelete: (id: string) => void;
   onConvert: (id: string, target: 'factuur' | 'verkoopverklaring') => void;
@@ -32,7 +31,6 @@ interface DashboardProps {
 export function Dashboard({
   store,
   onOpen,
-  onCreate,
   onDuplicate,
   onDelete,
   onConvert,
@@ -85,22 +83,12 @@ export function Dashboard({
     setSampleOpen(true);
   }
 
-  const menuItems = (['factuur', 'offerte', 'verkoopverklaring', 'inkoopverklaring'] as const).map((type) => ({
-    id: type,
-    title: DOC_TYPE_LABEL[type],
-    description: DOC_TYPE_HINT[type],
-    onClick: () => onCreate(type),
-  }));
-
   return (
     <div className="page">
       <div className="page-head">
         <div>
           <h1>Documenten</h1>
           <p className="lede">Facturen, offertes en overeenkomsten voor uw autobedrijf. Alles blijft in deze browser.</p>
-        </div>
-        <div className="actions">
-          <Menu label={<><Plus size={18} /> Nieuw document</>} items={menuItems} />
         </div>
       </div>
 
@@ -112,10 +100,10 @@ export function Dashboard({
       )}
 
       {store.documents.length > 0 && (
-        <div className="stat-row">
-          <div className="stat"><span>Documenten</span><strong>{store.documents.length}</strong></div>
-          <div className="stat"><span>Openstaande facturen</span><strong>{formatEuro(openSum)}</strong></div>
-          <div className="stat"><span>Open offertes</span><strong>{quotes}</strong></div>
+        <div className="summary-bar" aria-label="Samenvatting">
+          <div><span>Documenten</span><strong>{store.documents.length}</strong></div>
+          <div><span>Openstaand</span><strong>{formatEuro(openSum)}</strong></div>
+          <div><span>Offertes</span><strong>{quotes}</strong></div>
         </div>
       )}
 
@@ -129,29 +117,25 @@ export function Dashboard({
             aria-label="Zoeken"
           />
         </label>
-        <button type="button" className="btn btn-ghost" onClick={requestSample}>Voorbeelddata laden</button>
-        <button type="button" className="btn btn-ghost" onClick={onExport}><Download size={16} /> Back-up</button>
-        <button type="button" className="btn btn-ghost" onClick={() => fileRef.current?.click()}><Upload size={16} /> Importeren</button>
-        <input
-          ref={fileRef}
-          hidden
-          type="file"
-          accept="application/json,.json"
-          onChange={(event) => {
-            const file = event.target.files?.[0];
-            event.target.value = '';
-            if (file) onImport(file);
-          }}
-        />
+        <div className="filters" role="group" aria-label="Filter op documenttype">
+          {FILTERS.map((item) => (
+            <button key={item.id} type="button" className="chip" aria-pressed={filter === item.id} onClick={() => setFilter(item.id)}>
+              {item.label}
+            </button>
+          ))}
+        </div>
       </div>
-
-      <div className="filters" role="group" aria-label="Filter op documenttype">
-        {FILTERS.map((item) => (
-          <button key={item.id} type="button" className="chip" aria-pressed={filter === item.id} onClick={() => setFilter(item.id)}>
-            {item.label}
-          </button>
-        ))}
-      </div>
+      <input
+        ref={fileRef}
+        hidden
+        type="file"
+        accept="application/json,.json"
+        onChange={(event) => {
+          const file = event.target.files?.[0];
+          event.target.value = '';
+          if (file) onImport(file);
+        }}
+      />
 
       {store.documents.length === 0 ? (
         <section className="empty">
@@ -171,90 +155,51 @@ export function Dashboard({
           <p className="lede" style={{ marginInline: 'auto' }}>Pas uw zoekopdracht of filter aan.</p>
         </section>
       ) : (
-        <>
-          <div className="table-wrap">
-            <table className="data-table">
-              <thead>
-                <tr>
-                  <th>Type</th>
-                  <th>Nummer</th>
-                  <th>Datum</th>
-                  <th>Klant</th>
-                  <th>Voertuig</th>
-                  <th className="num">Bedrag</th>
-                  <th>Status</th>
-                  <th />
-                </tr>
-              </thead>
-              <tbody>
-                {documents.map((doc) => {
-                  const totals = calcTotals(doc);
-                  return (
-                    <tr key={doc.id} onClick={() => onOpen(doc.id)}>
-                      <td><span className={`badge badge-${doc.type}`}>{DOC_TYPE_LABEL[doc.type]}</span></td>
-                      <td>{doc.number}</td>
-                      <td>{formatDate(doc.date)}</td>
-                      <td>
-                        <div className="customer-cell">
-                          {doc.party.name || 'Naamloos'}
-                          <small>{doc.party.city}</small>
-                        </div>
-                      </td>
-                      <td>
-                        <div className="vehicle-cell">
-                          {doc.vehicle.kenteken ? <Plate value={doc.vehicle.kenteken} size="sm" /> : <small>Geen kenteken</small>}
-                          <small>{[doc.vehicle.merk, doc.vehicle.model].filter(Boolean).join(' ') || 'Voertuig'}</small>
-                        </div>
-                      </td>
-                      <td className="num">{formatEuro(totals.payable)}</td>
-                      <td><span className={`badge badge-${doc.status}`}>{STATUS_LABEL[doc.status]}</span></td>
-                      <td>
-                        <div className="row-actions" onClick={(event) => event.stopPropagation()}>
-                          <button type="button" className="icon-btn tiny" title="Bewerken" aria-label="Bewerken" onClick={() => onOpen(doc.id)}><Pencil size={16} /></button>
-                          <button type="button" className="icon-btn tiny" title="Dupliceren" aria-label="Dupliceren" onClick={() => onDuplicate(doc.id)}><Copy size={16} /></button>
-                          {doc.type === 'offerte' && (
-                            <button type="button" className="icon-btn tiny" title="Omzetten" aria-label="Omzetten" onClick={() => setConvertDoc(doc)}><FileInput size={16} /></button>
-                          )}
-                          <button type="button" className="icon-btn tiny" title="Download PDF" aria-label="Download PDF" onClick={() => onPdf(doc)}><Download size={16} /></button>
-                          <button type="button" className="icon-btn tiny" title="Verwijderen" aria-label="Verwijderen" onClick={() => setPendingDelete(doc)}><Trash2 size={16} /></button>
-                        </div>
-                      </td>
-                    </tr>
-                  );
-                })}
-              </tbody>
-            </table>
-          </div>
-          <div className="card-list">
-            {documents.map((doc) => {
-              const totals = calcTotals(doc);
-              return (
-                <article key={doc.id} className="doc-card">
-                  <header>
-                    <span className={`badge badge-${doc.type}`}>{DOC_TYPE_LABEL[doc.type]}</span>
-                    <span className={`badge badge-${doc.status}`}>{STATUS_LABEL[doc.status]}</span>
-                  </header>
-                  <button type="button" className="stretch" onClick={() => onOpen(doc.id)}>
-                    <h3>{doc.number}</h3>
-                    <div>{doc.party.name || 'Naamloos'} · {formatDate(doc.date)}</div>
-                    <div style={{ marginTop: 8 }}>{doc.vehicle.kenteken ? <Plate value={doc.vehicle.kenteken} size="sm" /> : 'Geen kenteken'}</div>
-                    <div>{[doc.vehicle.merk, doc.vehicle.model].filter(Boolean).join(' ') || 'Voertuig'}</div>
-                    <strong>{formatEuro(totals.payable)}</strong>
-                  </button>
-                  <div className="card-actions">
-                    <button type="button" className="btn btn-sm" onClick={() => onOpen(doc.id)}>Bewerken</button>
-                    <button type="button" className="btn btn-sm" onClick={() => onDuplicate(doc.id)}>Dupliceren</button>
-                    {doc.type === 'offerte' && <button type="button" className="btn btn-sm" onClick={() => setConvertDoc(doc)}>Omzetten</button>}
-                    <button type="button" className="btn btn-sm" onClick={() => onPdf(doc)}>PDF</button>
-                    <button type="button" className="btn btn-sm btn-danger" onClick={() => setPendingDelete(doc)}>Wissen</button>
+        <div className="doc-list">
+          {documents.map((doc) => {
+            const totals = calcTotals(doc);
+            const vehicleName = [doc.vehicle.merk, doc.vehicle.model].filter(Boolean).join(' ') || 'Voertuig';
+            return (
+              <article key={doc.id} className="doc-row">
+                <button type="button" className="doc-main" onClick={() => onOpen(doc.id)}>
+                  <div className="doc-id">
+                    <div className="doc-pills">
+                      <span className={`badge badge-${doc.type}`}>{DOC_TYPE_LABEL[doc.type]}</span>
+                      <span className={`badge badge-${doc.status}`}>{STATUS_LABEL[doc.status]}</span>
+                    </div>
+                    <strong>{doc.number}</strong>
+                    <span className="muted">{formatDate(doc.date)}</span>
                   </div>
-                </article>
-              );
-            })}
-          </div>
-        </>
+                  <div className="doc-who">
+                    <span className="customer-cell">{doc.party.name || 'Naamloos'}</span>
+                    {doc.party.city ? <span className="muted">{doc.party.city}</span> : null}
+                  </div>
+                  <div className="doc-car">
+                    {doc.vehicle.kenteken ? <Plate value={doc.vehicle.kenteken} size="sm" /> : <span className="muted">Geen kenteken</span>}
+                    <span className="muted">{vehicleName}</span>
+                  </div>
+                </button>
+                <div className="doc-side">
+                  <div className="doc-amount">{formatEuro(totals.payable)}</div>
+                  <div className="doc-actions">
+                    <button type="button" onClick={() => onOpen(doc.id)}>Bewerken</button>
+                    <button type="button" onClick={() => onPdf(doc)}>PDF</button>
+                    <button type="button" onClick={() => onDuplicate(doc.id)}>Dupliceren</button>
+                    {doc.type === 'offerte' && <button type="button" onClick={() => setConvertDoc(doc)}>Omzetten</button>}
+                    <button type="button" className="danger" onClick={() => setPendingDelete(doc)}>Verwijderen</button>
+                  </div>
+                </div>
+              </article>
+            );
+          })}
+        </div>
       )}
 
+      <div className="utility-row">
+        <button type="button" className="text-btn" onClick={requestSample}>Voorbeelddata laden</button>
+        <button type="button" className="text-btn" onClick={onExport}><Download size={15} /> Back-up</button>
+        <button type="button" className="text-btn" onClick={() => fileRef.current?.click()}><Upload size={15} /> Importeren</button>
+      </div>
       <p className="footer-note">Documenten blijven in deze browser. Maak een back-up als u ze wilt bewaren of meenemen.</p>
 
       {pendingDelete && (

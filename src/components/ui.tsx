@@ -1,4 +1,6 @@
-import { useEffect, useRef, useState, type ReactNode } from 'react';
+import { useCallback, useEffect, useLayoutEffect, useRef, useState, type ReactNode } from 'react';
+import { createPortal } from 'react-dom';
+import { AlertCircle, Check } from 'lucide-react';
 import { digitsOnly, formatEuroPlain, formatKenteken, parseEuroInput } from '../lib/format';
 import { SHEET_HEIGHT, SHEET_WIDTH } from '../lib/pdf';
 
@@ -169,6 +171,12 @@ export function Modal({
   );
 }
 
+interface MenuBox {
+  top: number;
+  left: number;
+  width: number;
+}
+
 export function Menu({
   label,
   items,
@@ -177,31 +185,75 @@ export function Menu({
   items: Array<{ id: string; title: string; description: string; onClick: () => void }>;
 }) {
   const [open, setOpen] = useState(false);
+  const [box, setBox] = useState<MenuBox | null>(null);
   const ref = useRef<HTMLDivElement>(null);
+  const popRef = useRef<HTMLDivElement>(null);
+
+  const place = useCallback(() => {
+    const anchor = ref.current;
+    const pop = popRef.current;
+    if (!anchor || !pop) return;
+    const rect = anchor.getBoundingClientRect();
+    const margin = 12;
+    const width = Math.min(320, window.innerWidth - margin * 2);
+    const popHeight = pop.offsetHeight || 280;
+    let left = rect.right - width;
+    left = Math.max(margin, Math.min(left, window.innerWidth - margin - width));
+    let top = rect.bottom + 8;
+    if (top + popHeight > window.innerHeight - margin) {
+      const above = rect.top - 8 - popHeight;
+      top = above >= margin ? above : Math.max(margin, window.innerHeight - margin - popHeight);
+    }
+    setBox((prev) => (prev && prev.top === top && prev.left === left && prev.width === width ? prev : { top, left, width }));
+  }, []);
+
+  useLayoutEffect(() => {
+    if (!open) return;
+    place();
+  }, [open, place, items.length]);
 
   useEffect(() => {
     if (!open) return;
     const onPointer = (event: MouseEvent) => {
-      if (!ref.current?.contains(event.target as Node)) setOpen(false);
+      const target = event.target as Node;
+      if (ref.current?.contains(target) || popRef.current?.contains(target)) return;
+      setOpen(false);
     };
     const onKey = (event: KeyboardEvent) => {
       if (event.key === 'Escape') setOpen(false);
     };
     document.addEventListener('mousedown', onPointer);
     document.addEventListener('keydown', onKey);
+    window.addEventListener('resize', place);
+    window.addEventListener('scroll', place, true);
     return () => {
       document.removeEventListener('mousedown', onPointer);
       document.removeEventListener('keydown', onKey);
+      window.removeEventListener('resize', place);
+      window.removeEventListener('scroll', place, true);
     };
-  }, [open]);
+  }, [open, place]);
 
   return (
     <div className="menu" ref={ref}>
-      <button type="button" className="btn btn-primary" aria-expanded={open} onClick={() => setOpen((value) => !value)}>
+      <button
+        type="button"
+        className="btn btn-primary"
+        aria-expanded={open}
+        aria-haspopup="menu"
+        onClick={() => setOpen((value) => !value)}
+      >
         {label}
       </button>
-      {open && (
-        <div className="menu-pop" role="menu">
+      {open && createPortal(
+        <div
+          ref={popRef}
+          className="menu-pop"
+          role="menu"
+          style={box
+            ? { top: box.top, left: box.left, width: box.width }
+            : { top: 0, left: 12, width: Math.min(320, window.innerWidth - 24), visibility: 'hidden' }}
+        >
           {items.map((item) => (
             <button
               key={item.id}
@@ -216,7 +268,8 @@ export function Menu({
               <span>{item.description}</span>
             </button>
           ))}
-        </div>
+        </div>,
+        document.body,
       )}
     </div>
   );
@@ -224,10 +277,29 @@ export function Menu({
 
 export function ToastView({ toast }: { toast: { message: string; tone: 'ok' | 'err' } | null }) {
   if (!toast) return null;
-  return <div className={cx('toast', toast.tone === 'err' && 'toast-err')} role="status">{toast.message}</div>;
+  const Icon = toast.tone === 'err' ? AlertCircle : Check;
+  return (
+    <div className={cx('toast', toast.tone === 'err' && 'toast-err')} role="status">
+      <Icon size={16} />
+      <span>{toast.message}</span>
+    </div>
+  );
 }
 
-export function PaperStage({ children }: { children: ReactNode }) {
+export function useMinWidth(px: number): boolean {
+  const query = `(min-width: ${px}px)`;
+  const [matches, setMatches] = useState(() => window.matchMedia(query).matches);
+  useEffect(() => {
+    const media = window.matchMedia(query);
+    const onChange = () => setMatches(media.matches);
+    onChange();
+    media.addEventListener('change', onChange);
+    return () => media.removeEventListener('change', onChange);
+  }, [query]);
+  return matches;
+}
+
+export function PaperStage({ children, fit = 'width' }: { children: ReactNode; fit?: 'width' | 'contain' }) {
   const stageRef = useRef<HTMLDivElement>(null);
   const sheetRef = useRef<HTMLDivElement>(null);
   const [scale, setScale] = useState(1);
@@ -238,19 +310,24 @@ export function PaperStage({ children }: { children: ReactNode }) {
     const sheet = sheetRef.current;
     if (!stage || !sheet) return;
     const apply = () => {
-      const next = Math.min(1, stage.clientWidth / SHEET_WIDTH);
+      const sheetHeight = sheet.offsetHeight || SHEET_HEIGHT;
+      const availW = stage.clientWidth;
+      const availH = stage.clientHeight;
+      const byW = availW > 0 ? availW / SHEET_WIDTH : 1;
+      const byH = fit === 'contain' && availH > 0 ? availH / sheetHeight : 1;
+      const next = Math.min(1, byW, byH);
       setScale(next > 0 ? next : 1);
-      setHeight(sheet.offsetHeight || SHEET_HEIGHT);
+      setHeight(sheetHeight);
     };
     apply();
     const observer = new ResizeObserver(apply);
     observer.observe(stage);
     observer.observe(sheet);
     return () => observer.disconnect();
-  }, []);
+  }, [fit]);
 
   return (
-    <div ref={stageRef} className="paper-stage">
+    <div ref={stageRef} className={fit === 'contain' ? 'paper-stage is-contain' : 'paper-stage'}>
       <div className="paper-scale" style={{ width: SHEET_WIDTH * scale, height: height * scale }}>
         <div ref={sheetRef} style={{ width: SHEET_WIDTH, transform: `scale(${scale})`, transformOrigin: 'top left' }}>
           {children}
