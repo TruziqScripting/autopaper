@@ -58,7 +58,16 @@
 
 * { box-sizing: border-box; }
 
-html, body, #root { min-height: 100%; }
+html, body, #root { min-height: 100dvh; }
+
+html:has(.app-editor),
+body:has(.app-editor),
+#root:has(.app-editor) {
+  height: 100dvh;
+  min-height: 0;
+  max-height: 100dvh;
+  overflow: hidden;
+}
 
 body {
   margin: 0;
@@ -78,7 +87,7 @@ img { max-width: 100%; }
 
 ::selection { background: rgba(226, 178, 3, 0.35); }
 
-.app { min-height: 100vh; }
+.app { min-height: 100dvh; }
 
 .topbar {
   position: sticky;
@@ -465,15 +474,11 @@ button.badge:focus-visible { outline: 2px solid var(--ring); outline-offset: 2px
 
 .app-editor {
   height: 100dvh;
+  min-height: 100dvh;
   max-height: 100dvh;
   overflow: hidden;
   display: flex;
   flex-direction: column;
-}
-html:has(.app-editor),
-body:has(.app-editor) {
-  height: 100dvh;
-  overflow: hidden;
 }
 .app-editor main {
   flex: 1;
@@ -530,7 +535,8 @@ body:has(.app-editor) {
   max-width: 100%;
   overflow: auto;
   overscroll-behavior: contain;
-  padding: 0 16px 20px;
+  padding: 0 16px 7rem;
+  padding-bottom: calc(7rem + env(safe-area-inset-bottom));
   display: grid;
   gap: 12px;
   align-content: start;
@@ -558,23 +564,33 @@ body:has(.app-editor) {
   flex-direction: column;
   flex: 1;
   overflow: auto;
-  padding: 4px 12px 12px;
+  padding: 4px 12px 7rem;
+  padding-bottom: calc(7rem + env(safe-area-inset-bottom));
 }
 .form-pane.is-hidden { display: none; }
 
 .dock {
+  position: fixed;
+  bottom: 0;
+  left: 0;
+  right: 0;
+  z-index: 40;
   display: flex;
   flex-wrap: nowrap;
   align-items: center;
   gap: 8px;
   flex: 0 0 auto;
-  position: relative;
-  z-index: 25;
   box-sizing: border-box;
   width: 100%;
   max-width: 100%;
   min-width: 0;
-  padding: 10px max(12px, env(safe-area-inset-right)) calc(10px + env(safe-area-inset-bottom)) max(12px, env(safe-area-inset-left));
+  height: auto;
+  overflow: visible;
+  padding-top: 0.75rem;
+  padding-bottom: 0.75rem;
+  padding-bottom: max(0.75rem, env(safe-area-inset-bottom));
+  padding-left: max(12px, env(safe-area-inset-left));
+  padding-right: max(12px, env(safe-area-inset-right));
   background: var(--bg);
   border: 0;
   box-shadow: none;
@@ -1232,7 +1248,13 @@ textarea.control { height: auto; min-height: 88px; padding: 10px 12px; resize: v
 
 @media print {
   @page { size: A4; margin: 0; }
-  html, body { background: #fff !important; }
+  html, body, #root {
+    background: #fff !important;
+    height: auto !important;
+    min-height: 0 !important;
+    max-height: none !important;
+    overflow: visible !important;
+  }
   .no-print { display: none !important; }
   .capture-host { position: static !important; left: auto !important; top: auto !important; width: auto !important; }
   .sheet {
