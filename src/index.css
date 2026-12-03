@@ -491,11 +491,84 @@ button.badge:focus-visible { outline: 2px solid var(--ring); outline-offset: 2px
 .sync-status[data-state="offline"] .sync-dot,
 .sync-dot[data-state="offline"],
 .sync-dot-inline[data-state="offline"] { background: var(--danger); }
-.account-pop { display: grid; gap: 4px; padding: 8px; }
+.account-pop { display: grid; gap: 4px; padding: 8px; max-height: calc(100dvh - 24px); overflow: auto; }
 .account-pop-email, .account-pop-status { margin: 0; padding: 4px 12px; }
 .account-pop-email { font-weight: 700; overflow-wrap: anywhere; }
 .account-pop-status { color: var(--muted); font-size: 12px; font-weight: 700; }
+.account-pop-error { padding: 0 12px; }
 .account-pop strong { display: inline-flex; align-items: center; gap: 8px; }
+.account-password { display: grid; gap: 8px; padding: 2px 8px 6px; }
+.account-password .modal-actions { margin-top: 0; }
+.menu-pop .account-password .btn {
+  width: auto;
+  justify-self: end;
+  display: inline-flex;
+  align-items: center;
+  text-align: center;
+  padding: 4px 10px;
+  border-radius: 999px;
+}
+.menu-pop .account-password .btn-primary { background: var(--accent); color: var(--on-accent); border-color: transparent; }
+.menu-pop .account-password .btn-primary:hover { background: var(--accent-strong); color: var(--on-accent); }
+.menu-pop .account-password .btn-ghost { background: transparent; color: var(--text); }
+.menu-pop .account-password .btn-ghost:hover { background: var(--bg-sunken); color: var(--text); }
+.menu-pop .secret-toggle,
+.menu-pop .secret-toggle:hover {
+  width: 44px;
+  min-height: 44px;
+  padding: 0;
+  border-radius: 10px;
+  display: grid;
+  place-items: center;
+  text-align: center;
+  background: transparent;
+  transform: none;
+}
+
+.auth-modal { width: min(440px, 100%); }
+.auth-switch { margin: 0 0 14px; }
+.auth-switch button { font-size: 13.5px; white-space: normal; }
+.auth-lead { margin: 0 0 14px; }
+.auth-form { display: grid; gap: 12px; }
+.auth-form p { margin: 0; }
+.auth-row { display: flex; justify-content: flex-end; }
+.auth-link {
+  display: inline-flex;
+  align-items: center;
+  min-height: 44px;
+  padding: 0;
+  border: 0;
+  background: none;
+  color: var(--accent);
+  font-weight: 700;
+  font-size: 13.5px;
+  text-align: left;
+}
+.auth-link:hover { text-decoration: underline; }
+.secret { position: relative; min-width: 0; }
+.secret .control { padding-right: 44px; }
+.secret-toggle {
+  position: absolute;
+  top: 0;
+  right: 0;
+  width: 44px;
+  height: 44px;
+  display: grid;
+  place-items: center;
+  padding: 0;
+  border: 0;
+  border-radius: 10px;
+  background: transparent;
+  color: var(--muted);
+}
+.secret-toggle:hover { color: var(--text); background: transparent; transform: none; }
+.secret-toggle:focus-visible, .auth-link:focus-visible {
+  outline: 2px solid var(--ring);
+  outline-offset: 2px;
+}
+.modal p.field-error, .account-password p.field-error { color: var(--danger); }
+.modal p.field-ok, .account-password p.field-ok { color: var(--ok); }
+.modal p.field-warn { color: var(--accent); }
 
 .profile-switch { display: grid; gap: 8px; }
 .profile-switch > span { font-weight: 750; }
