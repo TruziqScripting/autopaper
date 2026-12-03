@@ -5,13 +5,18 @@ Nederlandse webapp voor autobedrijven en verkopers. Maak verkoopfacturen (btw en
 ## Mogelijkheden
 
 - Verkoopfactuur met btw (21%) of margeregeling, extra regels en inruil
-- Verkoopverklaring / koopovereenkomst met garantie en handtekeningen
-- Inkoopverklaring met legitimatie en eigendomsverklaring
+- Verkoopverklaring / koopovereenkomst met garantie en handtekeningen (vinger of muis, plus een standaard handtekening van de verkoper)
+- Inkoopverklaring met legitimatie, eigendomsverklaring en handtekeningen
+- SEPA-betaalcode (EPC) op de verkoopfactuur, te scannen met een bankapp
+- Prijsinvoer inclusief of exclusief 21% btw, met terugrekening
+- Klantboek: eerder gebruikte relaties opnieuw kiezen
+- Deeltekst voor WhatsApp of e-mail, en PDF-bestandsnamen met documentnummer en kenteken
+- Te installeren op het iPhone-beginscherm
 - Offerte met geldigheid en omzetten naar factuur of verkoopverklaring
 - Kenteken als Nederlands geel plaatje, Europees wit plaatje met landcode, of chassisnummer (VIN)
 - RDW-opvraag voor Nederlandse kentekens en VIN-decoder voor chassisnummers
 - Bedrijfsgegevens met logo, automatisch op elk document
-- Donkere en lichte modus, geschikt voor telefoon en desktop
+- Donkere en lichte modus, geschikt voor telefoon en desktop, met statussen Concept, Verzonden, Betaald en Vervallen
 - Back-up en terugzetten als JSON-bestand
 
 ## Starten

@@ -46,7 +46,7 @@ export const STATUS_LABEL: Record<DocStatus, string> = {
   concept: 'Concept',
   openstaand: 'Openstaand',
   betaald: 'Betaald',
-  verstuurd: 'Verstuurd',
+  verstuurd: 'Verzonden',
   omgezet: 'Omgezet',
   getekend: 'Getekend',
 };
@@ -97,6 +97,7 @@ export function emptyCompany(): Company {
     website: '',
     paymentTermDays: 14,
     footer: '',
+    signature: '',
   };
 }
 
@@ -152,7 +153,18 @@ export function emptyCounters(year = new Date().getFullYear()): Counters {
 }
 
 export function emptyStore(): Store {
-  return { version: 1, company: emptyCompany(), documents: [], counters: emptyCounters() };
+  return { version: 1, company: emptyCompany(), documents: [], counters: emptyCounters(), customers: [] };
+}
+
+export function nextStatus(doc: Pick<AutoDocument, 'type' | 'status'>): DocStatus {
+  const options = STATUS_OPTIONS[doc.type];
+  const index = options.indexOf(doc.status);
+  return options[(index + 1) % options.length] ?? 'concept';
+}
+
+export function isOverdue(doc: Pick<AutoDocument, 'type' | 'status' | 'dueDate'>, today = todayISO()): boolean {
+  if (doc.type !== 'factuur' || doc.status === 'betaald' || !doc.dueDate) return false;
+  return doc.dueDate < today;
 }
 
 export function nextNumber(type: DocumentType, counters: Counters): { number: string; counters: Counters } {
@@ -212,6 +224,9 @@ export function createDocument(type: DocumentType, store: Store): { doc: AutoDoc
     warranty: WARRANTY_PRESETS[0],
     additionalAgreements: '',
     notes: '',
+    showPaymentQr: true,
+    sellerSignature: '',
+    buyerSignature: '',
   };
   return { doc, counters };
 }
@@ -234,6 +249,8 @@ export function duplicateDocument(source: AutoDocument, store: Store): { doc: Au
     createdAt: now,
     updatedAt: now,
     sourceId: undefined,
+    sellerSignature: '',
+    buyerSignature: '',
   };
   return { doc, counters };
 }
@@ -262,6 +279,8 @@ export function convertDocument(
     createdAt: now,
     updatedAt: now,
     sourceId: source.id,
+    sellerSignature: '',
+    buyerSignature: '',
   };
   return { doc, counters };
 }

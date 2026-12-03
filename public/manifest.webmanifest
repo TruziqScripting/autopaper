@@ -1,0 +1,31 @@
+{
+  "name": "AutoPaper",
+  "short_name": "AutoPaper",
+  "description": "Facturen, offertes en koopovereenkomsten voor autobedrijven.",
+  "lang": "nl",
+  "dir": "ltr",
+  "display": "standalone",
+  "start_url": "/autopaper/",
+  "scope": "/autopaper/",
+  "background_color": "#f3f1ec",
+  "theme_color": "#0c0e13",
+  "icons": [
+    {
+      "src": "favicon.png",
+      "sizes": "32x32",
+      "type": "image/png"
+    },
+    {
+      "src": "apple-touch-icon.png",
+      "sizes": "180x180",
+      "type": "image/png",
+      "purpose": "any"
+    },
+    {
+      "src": "autopaper-logo.png",
+      "sizes": "512x512",
+      "type": "image/png",
+      "purpose": "any"
+    }
+  ]
+}

@@ -1,11 +1,12 @@
 import { useCallback, useEffect, useRef, useState } from 'react';
 import { Loader2, Moon, Plus, Sun } from 'lucide-react';
-import type { AutoDocument, DocumentType, Route, Store, ThemeMode } from './types';
+import type { AutoDocument, DocStatus, DocumentType, Party, Route, Store, ThemeMode } from './types';
 import { Dashboard } from './components/Dashboard';
 import { DocumentSheet } from './components/DocumentSheet';
 import { Editor } from './components/Editor';
 import { Settings } from './components/Settings';
 import { Menu, Modal, ToastView } from './components/ui';
+import { listCustomers, upsertCustomer } from './lib/customers';
 import {
   bumpCounters,
   convertDocument,
@@ -111,6 +112,22 @@ export default function App() {
     notify(`Offerte omgezet naar ${target === 'factuur' ? 'factuur' : 'verkoopverklaring'} ${created.doc.number}.`);
   }
 
+  function setStatus(id: string, status: DocStatus) {
+    setStore((prev) => ({
+      ...prev,
+      documents: prev.documents.map((doc) => doc.id === id ? { ...doc, status, updatedAt: new Date().toISOString() } : doc),
+    }));
+  }
+
+  function saveCustomer(party: Party) {
+    if (party.name.trim().length < 2) {
+      notify('Vul eerst de naam van de klant in.', 'err');
+      return;
+    }
+    setStore((prev) => ({ ...prev, customers: upsertCustomer(prev.customers, party) }));
+    notify(`${party.name.trim()} staat in het klantboek.`);
+  }
+
   function updateDocument(doc: AutoDocument) {
     setStore((prev) => ({
       ...prev,
@@ -205,7 +222,9 @@ export default function App() {
           <Dashboard
             store={store}
             onOpen={(id) => setRoute({ name: 'editor', id })}
+            onStatus={setStatus}
             onDuplicate={duplicate}
+            onNotify={notify}
             onDelete={remove}
             onConvert={convert}
             onPdf={setExportDoc}
@@ -233,8 +252,10 @@ export default function App() {
             doc={active}
             company={store.company}
             documents={store.documents}
+            customers={listCustomers(store.documents, store.customers, active.id)}
             pdfBusy={pdfBusy}
             onChange={updateDocument}
+            onSaveCustomer={saveCustomer}
             onPaper={onPaper}
             onBack={() => setRoute({ name: 'dashboard' })}
             onDuplicate={() => duplicate(active.id)}

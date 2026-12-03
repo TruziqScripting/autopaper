@@ -1,9 +1,10 @@
 import { useMemo, useRef, useState } from 'react';
 import { Download, FileInput, Search, Upload } from 'lucide-react';
-import type { AutoDocument, DocumentType, Store } from '../types';
-import { DOC_TYPE_LABEL, STATUS_LABEL } from '../lib/documents';
+import type { AutoDocument, DocStatus, DocumentType, Store } from '../types';
+import { DOC_TYPE_LABEL, STATUS_LABEL, isOverdue, nextStatus } from '../lib/documents';
 import { formatDate, formatEuro } from '../lib/format';
 import { calcTotals } from '../lib/money';
+import { deliverShare, shareMessage } from '../lib/share';
 import { isCompanyEmpty } from '../lib/storage';
 import { documentMatchesQuery } from '../lib/vehicleId';
 import { Modal, VehicleMark } from './ui';
@@ -19,7 +20,9 @@ const FILTERS: Array<{ id: 'alle' | DocumentType; label: string }> = [
 interface DashboardProps {
   store: Store;
   onOpen: (id: string) => void;
+  onStatus: (id: string, status: DocStatus) => void;
   onDuplicate: (id: string) => void;
+  onNotify: (message: string, tone?: 'ok' | 'err') => void;
   onDelete: (id: string) => void;
   onConvert: (id: string, target: 'factuur' | 'verkoopverklaring') => void;
   onPdf: (doc: AutoDocument) => void;
@@ -32,7 +35,9 @@ interface DashboardProps {
 export function Dashboard({
   store,
   onOpen,
+  onStatus,
   onDuplicate,
+  onNotify,
   onDelete,
   onConvert,
   onPdf,
@@ -59,6 +64,19 @@ export function Dashboard({
   const openInvoices = store.documents.filter((doc) => doc.type === 'factuur' && doc.status === 'openstaand');
   const openSum = openInvoices.reduce((sum, doc) => sum + calcTotals(doc).payable, 0);
   const quotes = store.documents.filter((doc) => doc.type === 'offerte' && doc.status !== 'omgezet').length;
+  const overdueCount = store.documents.filter((doc) => isOverdue(doc)).length;
+
+  async function shareDoc(doc: AutoDocument) {
+    try {
+      const result = await deliverShare(shareMessage(doc, store.company));
+      onNotify(result === 'shared'
+        ? 'Deelvenster geopend.'
+        : 'Tekst gekopieerd. Plak deze in WhatsApp of e-mail.');
+    } catch (error) {
+      if (error instanceof DOMException && error.name === 'AbortError') return;
+      onNotify('Het bericht kon niet worden gekopieerd.', 'err');
+    }
+  }
 
   function requestSample() {
     if (store.documents.length === 0 && isCompanyEmpty(store.company)) {
@@ -88,7 +106,11 @@ export function Dashboard({
       {store.documents.length > 0 && (
         <div className="summary-bar" aria-label="Samenvatting">
           <div><span>Documenten</span><strong>{store.documents.length}</strong></div>
-          <div><span>Openstaand</span><strong>{formatEuro(openSum)}</strong></div>
+          <div>
+            <span>Openstaand</span>
+            <strong>{formatEuro(openSum)}</strong>
+            {overdueCount > 0 && <em className="summary-alert">{overdueCount} vervallen</em>}
+          </div>
           <div><span>Offertes</span><strong>{quotes}</strong></div>
         </div>
       )}
@@ -147,11 +169,33 @@ export function Dashboard({
             const vehicleName = [doc.vehicle.merk, doc.vehicle.model].filter(Boolean).join(' ') || 'Voertuig';
             return (
               <article key={doc.id} className="doc-row">
-                <button type="button" className="doc-main" onClick={() => onOpen(doc.id)}>
+                <div
+                  className="doc-main"
+                  role="link"
+                  tabIndex={0}
+                  onClick={() => onOpen(doc.id)}
+                  onKeyDown={(event) => {
+                    if (event.key === 'Enter' || event.key === ' ') {
+                      event.preventDefault();
+                      onOpen(doc.id);
+                    }
+                  }}
+                >
                   <div className="doc-id">
                     <div className="doc-pills">
                       <span className={`badge badge-${doc.type}`}>{DOC_TYPE_LABEL[doc.type]}</span>
-                      <span className={`badge badge-${doc.status}`}>{STATUS_LABEL[doc.status]}</span>
+                      <button
+                        type="button"
+                        className={`badge badge-${doc.status} badge-status`}
+                        aria-label={`Status ${STATUS_LABEL[doc.status]}. Klik om te wijzigen naar ${STATUS_LABEL[nextStatus(doc)]}.`}
+                        onClick={(event) => {
+                          event.stopPropagation();
+                          onStatus(doc.id, nextStatus(doc));
+                        }}
+                      >
+                        {STATUS_LABEL[doc.status]}
+                      </button>
+                      {isOverdue(doc) && <span className="badge badge-vervallen">Vervallen</span>}
                     </div>
                     <strong>{doc.number}</strong>
                     <span className="muted">{formatDate(doc.date)}</span>
@@ -164,12 +208,13 @@ export function Dashboard({
                     <VehicleMark vehicle={doc.vehicle} size="sm" showEmpty />
                     <span className="muted">{vehicleName}</span>
                   </div>
-                </button>
+                </div>
                 <div className="doc-side">
                   <div className="doc-amount">{formatEuro(totals.payable)}</div>
                   <div className="doc-actions">
                     <button type="button" onClick={() => onOpen(doc.id)}>Bewerken</button>
                     <button type="button" onClick={() => onPdf(doc)}>PDF</button>
+                    <button type="button" onClick={() => void shareDoc(doc)}>Delen</button>
                     <button type="button" onClick={() => onDuplicate(doc.id)}>Dupliceren</button>
                     {doc.type === 'offerte' && <button type="button" onClick={() => setConvertDoc(doc)}>Omzetten</button>}
                     <button type="button" className="danger" onClick={() => setPendingDelete(doc)}>Verwijderen</button>

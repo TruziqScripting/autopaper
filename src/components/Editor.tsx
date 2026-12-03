@@ -1,6 +1,7 @@
 import { useEffect, useRef, useState } from 'react';
-import { Check, ChevronLeft, Copy, Download, Loader2, Printer, Trash2 } from 'lucide-react';
-import type { AutoDocument, Company, LineItem, Party, Vehicle } from '../types';
+import { Check, ChevronLeft, Copy, Download, Loader2, Printer, Share2, Trash2 } from 'lucide-react';
+import type { AutoDocument, Company, CustomerRecord, LineItem, Party, Vehicle } from '../types';
+import { customerLabel } from '../lib/customers';
 import {
   DOC_TYPE_LABEL,
   ID_LABEL,
@@ -10,15 +11,19 @@ import {
   STATUS_LABEL,
   STATUS_OPTIONS,
   WARRANTY_PRESETS,
+  isOverdue,
   payableLabel,
   priceLabel,
 } from '../lib/documents';
+import { epcPayload } from '../lib/epc';
 import { addDaysISO, formatBtw, formatEuro, formatIban, formatKenteken, formatPostcode, formatVin } from '../lib/format';
-import { calcTotals } from '../lib/money';
+import { calcTotals, splitVat } from '../lib/money';
 import { lookupRdw } from '../lib/rdw';
+import { deliverShare, shareMessage } from '../lib/share';
 import { decodeVin } from '../lib/vin';
 import { ID_MODE_OPTIONS, vehicleMode, vinStatus } from '../lib/vehicleId';
 import { DocumentSheet } from './DocumentSheet';
+import { SignaturePad } from './SignaturePad';
 import { CountrySelect, EuroInput, Field, KmInput, Modal, PaperStage, PlateField, Segmented, VinField, useMinWidth } from './ui';
 
 const QUICK_LINES = ['Afleverkosten', 'Garantiepakket', 'Accessoires', 'Banden', 'Leges'];
@@ -29,8 +34,10 @@ interface EditorProps {
   doc: AutoDocument;
   company: Company;
   documents: AutoDocument[];
+  customers: CustomerRecord[];
   pdfBusy: boolean;
   onChange: (doc: AutoDocument) => void;
+  onSaveCustomer: (party: Party) => void;
   onPaper: (doc: AutoDocument | null) => void;
   onBack: () => void;
   onDuplicate: () => void;
@@ -45,8 +52,10 @@ export function Editor({
   doc,
   company,
   documents,
+  customers,
   pdfBusy,
   onChange,
+  onSaveCustomer,
   onPaper,
   onBack,
   onDuplicate,
@@ -160,6 +169,18 @@ export function Editor({
     patch({ lineItems: [...doc.lineItems, line] });
   }
 
+  async function shareDoc() {
+    try {
+      const result = await deliverShare(shareMessage(doc, company));
+      onNotify(result === 'shared'
+        ? 'Deelvenster geopend.'
+        : 'Tekst gekopieerd. Plak deze in WhatsApp of e-mail.');
+    } catch (error) {
+      if (error instanceof DOMException && error.name === 'AbortError') return;
+      onNotify('Het bericht kon niet worden gekopieerd.', 'err');
+    }
+  }
+
   function handlePdf() {
     const missing: string[] = [];
     if (!company.name.trim()) missing.push('bedrijfsnaam');
@@ -172,6 +193,16 @@ export function Editor({
 
   const warrantyCustom = !WARRANTY_PRESETS.includes(doc.warranty as typeof WARRANTY_PRESETS[number]);
   const methods = doc.type === 'inkoopverklaring' ? PURCHASE_METHODS : PAYMENT_METHODS;
+  const contracts = doc.type === 'verkoopverklaring' || doc.type === 'inkoopverklaring';
+  const dealerIsSeller = doc.type === 'verkoopverklaring';
+  const priceEntry = doc.vatMode === 'btw' && sales;
+  const vehicleSplit = splitVat(doc.vehiclePrice, doc.priceIncludesVat);
+  const qrReady = doc.type === 'factuur' && Boolean(epcPayload({
+    name: company.name,
+    iban: doc.iban || company.iban,
+    amount: totals.payable,
+    reference: doc.number || 'Factuur',
+  }));
   const idMode = vehicleMode(doc.vehicle);
   const tradeMode = vehicleMode(doc.tradeIn);
   const vinLook = vinStatus(doc.vehicle.vin);
@@ -188,6 +219,7 @@ export function Editor({
         <div className="editor-title">
           <div className="row">
             <span className={`badge badge-${doc.type}`}>{DOC_TYPE_LABEL[doc.type]}</span>
+            {isOverdue(doc) && <span className="badge badge-vervallen">Vervallen</span>}
             <h1>{doc.number || 'Concept'}</h1>
           </div>
           <div className={justSaved ? 'saved saved-live' : 'saved'}>
@@ -196,6 +228,7 @@ export function Editor({
         </div>
         <div className="editor-actions">
           <button type="button" className="btn" onClick={onDuplicate}><Copy size={16} /> Dupliceren</button>
+          <button type="button" className="btn" onClick={() => void shareDoc()}><Share2 size={16} /> Deel / Kopieer tekst</button>
           <button type="button" className="btn" onClick={onPrint}><Printer size={16} /> Afdrukken</button>
           <button type="button" className="btn btn-primary" onClick={handlePdf} disabled={pdfBusy}>
             {pdfBusy ? <Loader2 size={16} className="spin" /> : <Download size={16} />} Download PDF
@@ -215,6 +248,9 @@ export function Editor({
       <div className="editor-layout">
         <form className={tab === 'form' ? 'form-pane no-print' : 'form-pane is-hidden no-print'} onSubmit={(event) => event.preventDefault()}>
           {source && <div className="banner">Gemaakt vanuit {DOC_TYPE_LABEL[source.type]} {source.number}.</div>}
+          <div className="mobile-share">
+            <button type="button" className="btn" onClick={() => void shareDoc()}><Share2 size={16} /> Deel / Kopieer tekst</button>
+          </div>
 
           <section className="card">
             <header className="card-head"><h2>Document</h2></header>
@@ -244,6 +280,7 @@ export function Editor({
                     <button type="button" className="btn btn-ghost btn-sm" onClick={() => patch({ dueDate: addDaysISO(doc.date, company.paymentTermDays || 14) })}>
                       + {company.paymentTermDays || 14} dagen
                     </button>
+                    {isOverdue(doc) && <p className="field-error">De vervaldatum is verstreken. Op het overzicht staat deze factuur als vervallen.</p>}
                   </Field>
                 )}
                 {doc.type === 'offerte' && (
@@ -270,6 +307,30 @@ export function Editor({
               <h2>{doc.type === 'inkoopverklaring' ? 'Verkoper' : 'Klant'}</h2>
             </header>
             <div className="card-body">
+              <Field
+                label="Kies bestaande klant"
+                htmlFor="customer-book"
+                hint={customers.length ? 'Vult de gegevens hieronder in één keer in.' : 'Klanten uit eerdere documenten verschijnen hier automatisch.'}
+              >
+                <select
+                  id="customer-book"
+                  className="control"
+                  value=""
+                  disabled={customers.length === 0}
+                  onChange={(event) => {
+                    const found = customers.find((item) => item.id === event.target.value);
+                    if (found) patch({ party: { ...found.party } });
+                  }}
+                >
+                  <option value="">{customers.length ? 'Kies bestaande klant…' : 'Nog geen klanten'}</option>
+                  {customers.map((item) => (
+                    <option key={item.id} value={item.id}>{customerLabel(item.party)}</option>
+                  ))}
+                </select>
+              </Field>
+              <div className="sign-actions">
+                <button type="button" className="btn btn-ghost btn-sm" onClick={() => onSaveCustomer(doc.party)}>Bewaar in klantboek</button>
+              </div>
               <Segmented
                 label="Type relatie"
                 value={doc.party.kind}
@@ -453,25 +514,38 @@ export function Editor({
                   />
                   {doc.vatMode === 'btw' ? (
                     <>
-                      <p className="hint">Op het document tonen we het bedrag exclusief btw, het btw-bedrag en het bedrag inclusief btw.</p>
+                      <p className="subhead">Prijsinvoer</p>
                       <Segmented
-                        label="Prijsinclusie"
+                        label="Prijsinvoer"
                         value={doc.priceIncludesVat ? 'incl' : 'excl'}
                         onChange={(value) => patch({ priceIncludesVat: value === 'incl' })}
-                        options={[{ value: 'incl', label: 'Bedrag is inclusief btw' }, { value: 'excl', label: 'Bedrag is exclusief btw' }]}
+                        options={[{ value: 'excl', label: 'Excl. BTW' }, { value: 'incl', label: 'Incl. BTW' }]}
                       />
+                      <p className="hint">
+                        {doc.priceIncludesVat
+                          ? 'U vult de prijs inclusief 21% btw in, zoals vaak op de showroomprijs. AutoPaper rekent exclusief btw en de btw terug.'
+                          : 'U vult de prijs exclusief btw in. AutoPaper telt er 21% btw bij.'}
+                      </p>
                     </>
                   ) : (
                     <p className="hint">Bijzondere regeling – gebruikte goederen (margeregeling), geen btw aftrekbaar.</p>
                   )}
                 </>
               )}
-              <Field label={priceLabel(doc.type)} htmlFor="price">
+              <Field label={priceEntry ? `${priceLabel(doc.type)} (${doc.priceIncludesVat ? 'incl. btw' : 'excl. btw'})` : priceLabel(doc.type)} htmlFor="price">
                 <EuroInput id="price" value={doc.vehiclePrice} onChange={(vehiclePrice) => patch({ vehiclePrice })} />
               </Field>
+              {priceEntry && (
+                <p className="vat-readout">
+                  <span>Excl. btw <strong>{formatEuro(vehicleSplit.excl)}</strong></span>
+                  <span>Btw 21% <strong>{formatEuro(vehicleSplit.vat)}</strong></span>
+                  <span>Incl. btw <strong>{formatEuro(vehicleSplit.incl)}</strong></span>
+                </p>
+              )}
               {sales && (
                 <>
                   <p className="subhead">Extra regels</p>
+                  {priceEntry && <p className="hint">Extra regels volgen dezelfde keuze: excl. of incl. btw.</p>}
                   <div className="lines">
                     {doc.lineItems.map((item) => (
                       <div className="line" key={item.id}>
@@ -587,8 +661,65 @@ export function Editor({
                   </Field>
                 )}
               </div>
+              {doc.type === 'factuur' && (
+                <>
+                  <label className="check">
+                    <input
+                      type="checkbox"
+                      checked={doc.showPaymentQr}
+                      onChange={(event) => patch({ showPaymentQr: event.target.checked })}
+                    />
+                    Toon betaal-QR op factuur
+                  </label>
+                  {doc.showPaymentQr && !qrReady && (
+                    <p className="hint">De QR verschijnt zodra de bedrijfsnaam en een geldig IBAN zijn ingevuld en het te betalen bedrag hoger is dan € 0,00.</p>
+                  )}
+                  {qrReady && <p className="field-ok">SEPA-betaalcode staat in het betaalblok van de factuur.</p>}
+                </>
+              )}
             </div>
           </section>
+
+          {contracts && (
+            <section className="card">
+              <header className="card-head"><h2>Handtekeningen</h2></header>
+              <div className="card-body">
+                <p className="hint">Teken met uw vinger of met de muis. Een leeg vlak blijft een stippellijn op het document.</p>
+                <div className="grid-2">
+                  <div className="sign-block">
+                    <p className="subhead">Verkoper</p>
+                    <SignaturePad label="Handtekening verkoper" value={doc.sellerSignature} onChange={(sellerSignature) => patch({ sellerSignature })} />
+                    {dealerIsSeller && (
+                      <button
+                        type="button"
+                        className="btn btn-ghost btn-sm"
+                        disabled={!company.signature}
+                        title={company.signature ? 'Vult de opgeslagen handtekening in' : 'Sla eerst een standaard handtekening op bij bedrijfsgegevens'}
+                        onClick={() => patch({ sellerSignature: company.signature })}
+                      >
+                        Gebruik standaard handtekening
+                      </button>
+                    )}
+                  </div>
+                  <div className="sign-block">
+                    <p className="subhead">Koper</p>
+                    <SignaturePad label="Handtekening koper" value={doc.buyerSignature} onChange={(buyerSignature) => patch({ buyerSignature })} />
+                    {!dealerIsSeller && (
+                      <button
+                        type="button"
+                        className="btn btn-ghost btn-sm"
+                        disabled={!company.signature}
+                        title={company.signature ? 'Vult de opgeslagen handtekening in' : 'Sla eerst een standaard handtekening op bij bedrijfsgegevens'}
+                        onClick={() => patch({ buyerSignature: company.signature })}
+                      >
+                        Gebruik standaard handtekening
+                      </button>
+                    )}
+                  </div>
+                </div>
+              </div>
+            </section>
+          )}
 
           <section className="card">
             <header className="card-head"><h2>Voorwaarden & opmerkingen</h2></header>
@@ -656,7 +787,8 @@ export function Editor({
 
       <div className="dock no-print">
         <span className={justSaved ? 'saved saved-live' : 'saved'}><Check size={15} /> Opgeslagen</span>
-        <button type="button" className="btn" onClick={onPrint}><Printer size={16} /> Afdrukken</button>
+        <button type="button" className="icon-btn" aria-label="Afdrukken" onClick={onPrint}><Printer size={18} /></button>
+        <button type="button" className="btn" onClick={() => void shareDoc()}>Deel</button>
         <button type="button" className="btn btn-primary" onClick={handlePdf} disabled={pdfBusy}>
           {pdfBusy ? <Loader2 size={16} className="spin" /> : <Download size={16} />} PDF
         </button>

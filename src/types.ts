@@ -26,6 +26,8 @@ export interface Company {
   website: string;
   paymentTermDays: number;
   footer: string;
+  /** Standaard handtekening van het autobedrijf, als data-URL. */
+  signature: string;
 }
 
 export interface Party {
@@ -100,7 +102,16 @@ export interface AutoDocument {
   warranty: string;
   additionalAgreements: string;
   notes: string;
+  showPaymentQr: boolean;
+  sellerSignature: string;
+  buyerSignature: string;
   sourceId?: string;
+}
+
+export interface CustomerRecord {
+  id: string;
+  party: Party;
+  updatedAt: string;
 }
 
 export interface Counters {
@@ -116,6 +127,7 @@ export interface Store {
   company: Company;
   documents: AutoDocument[];
   counters: Counters;
+  customers: CustomerRecord[];
 }
 
 export type ThemeMode = 'light' | 'dark';
