@@ -107,7 +107,8 @@ export interface AutoDocument {
   warranty: string;
   additionalAgreements: string;
   notes: string;
-  showPaymentQr: boolean;
+  /** Toon het betaalblok (wijze, termijn, IBAN en instructie) op het document. */
+  showPayment: boolean;
   sellerSignature: string;
   buyerSignature: string;
   sourceId?: string;

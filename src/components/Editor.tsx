@@ -15,7 +15,6 @@ import {
   payableLabel,
   priceLabel,
 } from '../lib/documents';
-import { epcPayload } from '../lib/epc';
 import { addDaysISO, formatBtw, formatEuro, formatIban, formatKenteken, formatPostcode, formatVin } from '../lib/format';
 import { calcTotals, splitVat } from '../lib/money';
 import { lookupRdw } from '../lib/rdw';
@@ -197,12 +196,7 @@ export function Editor({
   const dealerIsSeller = doc.type === 'verkoopverklaring';
   const priceEntry = doc.vatMode === 'btw' && sales;
   const vehicleSplit = splitVat(doc.vehiclePrice, doc.priceIncludesVat);
-  const qrReady = doc.type === 'factuur' && Boolean(epcPayload({
-    name: company.name,
-    iban: doc.iban || company.iban,
-    amount: totals.payable,
-    reference: doc.number || 'Factuur',
-  }));
+  const showPayment = doc.showPayment !== false;
   const idMode = vehicleMode(doc.vehicle);
   const tradeMode = vehicleMode(doc.tradeIn);
   const vinLook = vinStatus(doc.vehicle.vin);
@@ -643,39 +637,37 @@ export function Editor({
           <section className="card">
             <header className="card-head"><h2>Betaling</h2></header>
             <div className="card-body">
-              <div className="grid-2">
-                <Field label="Betaalwijze" htmlFor="method">
-                  <select id="method" className="control" value={doc.paymentMethod} onChange={(event) => patch({ paymentMethod: event.target.value as AutoDocument['paymentMethod'] })}>
-                    {methods.map((method) => <option key={method} value={method}>{PAYMENT_LABEL[method]}</option>)}
-                  </select>
-                </Field>
-                <Field label="Betalingskenmerk" htmlFor="reference">
-                  <input id="reference" className="control" value={doc.paymentReference} onChange={(event) => patch({ paymentReference: event.target.value })} />
-                </Field>
-                {(doc.paymentMethod === 'bank' || doc.type !== 'inkoopverklaring') && (
-                  <Field label={doc.type === 'inkoopverklaring' ? 'IBAN verkoper' : 'IBAN'} htmlFor="iban" className="field">
-                    <input id="iban" className="control" value={doc.iban} onChange={(event) => patch({ iban: formatIban(event.target.value) })} />
-                    {doc.type !== 'inkoopverklaring' && company.iban && doc.iban !== company.iban && (
-                      <button type="button" className="btn btn-ghost btn-sm" onClick={() => patch({ iban: company.iban })}>IBAN uit mijn gegevens</button>
-                    )}
-                  </Field>
-                )}
+              <div className="payment-toggle">
+                <span className="payment-toggle-label">Betaling tonen op document</span>
+                <Segmented
+                  className="segmented-toggle"
+                  label="Betaling tonen op document"
+                  value={showPayment ? 'aan' : 'uit'}
+                  onChange={(value) => patch({ showPayment: value === 'aan' })}
+                  options={[{ value: 'aan', label: 'Aan' }, { value: 'uit', label: 'Uit' }]}
+                />
               </div>
-              {doc.type === 'factuur' && (
-                <>
-                  <label className="check">
-                    <input
-                      type="checkbox"
-                      checked={doc.showPaymentQr}
-                      onChange={(event) => patch({ showPaymentQr: event.target.checked })}
-                    />
-                    Toon betaal-QR op factuur
-                  </label>
-                  {doc.showPaymentQr && !qrReady && (
-                    <p className="hint">De QR verschijnt zodra {company.profileType === 'particulier' ? 'uw naam' : 'de bedrijfsnaam'} en een geldig IBAN zijn ingevuld en het te betalen bedrag hoger is dan € 0,00.</p>
+              {showPayment ? (
+                <div className="grid-2">
+                  <Field label="Betaalwijze" htmlFor="method">
+                    <select id="method" className="control" value={doc.paymentMethod} onChange={(event) => patch({ paymentMethod: event.target.value as AutoDocument['paymentMethod'] })}>
+                      {methods.map((method) => <option key={method} value={method}>{PAYMENT_LABEL[method]}</option>)}
+                    </select>
+                  </Field>
+                  <Field label="Betalingskenmerk" htmlFor="reference">
+                    <input id="reference" className="control" value={doc.paymentReference} onChange={(event) => patch({ paymentReference: event.target.value })} />
+                  </Field>
+                  {(doc.paymentMethod === 'bank' || doc.type !== 'inkoopverklaring') && (
+                    <Field label={doc.type === 'inkoopverklaring' ? 'IBAN verkoper' : 'IBAN'} htmlFor="iban" className="field">
+                      <input id="iban" className="control" value={doc.iban} onChange={(event) => patch({ iban: formatIban(event.target.value) })} />
+                      {doc.type !== 'inkoopverklaring' && company.iban && doc.iban !== company.iban && (
+                        <button type="button" className="btn btn-ghost btn-sm" onClick={() => patch({ iban: company.iban })}>IBAN uit mijn gegevens</button>
+                      )}
+                    </Field>
                   )}
-                  {qrReady && <p className="field-ok">SEPA-betaalcode staat in het betaalblok van de factuur.</p>}
-                </>
+                </div>
+              ) : (
+                <p className="payment-off-note">Betalingsgegevens worden niet getoond op het document.</p>
               )}
             </div>
           </section>

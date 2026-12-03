@@ -9,10 +9,8 @@ import {
   payableLabel,
   PAYMENT_LABEL,
 } from '../lib/documents';
-import { epcPayload } from '../lib/epc';
 import { formatDate, formatEuro, formatIban, formatKm, initials, joinParts } from '../lib/format';
 import { calcTotals } from '../lib/money';
-import { qrDataUrl } from '../lib/qr';
 import { hasIdentifier, missingIdentifier, tradeIdentifier, tradeMention, vehicleCaption, vehicleMode } from '../lib/vehicleId';
 import { VehicleMark } from './ui';
 
@@ -57,6 +55,7 @@ function paymentBlurb(doc: AutoDocument, company: Company, amount: string): stri
 }
 
 export const DocumentSheet = forwardRef<HTMLElement, { doc: AutoDocument; company: Company }>(function DocumentSheet({ doc, company }, ref) {
+  const showPayment = doc.showPayment !== false;
   const totals = calcTotals(doc);
   const heading = DOC_HEADING[doc.type];
   const personal = isPrivateProfile(company);
@@ -117,7 +116,7 @@ export const DocumentSheet = forwardRef<HTMLElement, { doc: AutoDocument; compan
     const id = doc.party.idType && doc.party.idNumber ? ` Legitimatie verkoper: ${ID_LABEL[doc.party.idType]} ${doc.party.idNumber}.` : '';
     paragraphs.push(`Verkoper verklaart eigenaar te zijn van het hierboven omschreven voertuig en bevoegd te zijn dit aan koper te verkopen.${id}`);
     paragraphs.push('Verkoper verklaart dat het voertuig vrij is van beslag, pandrecht en andere beperkte rechten, dat het niet is gestolen en dat de opgegeven kilometerstand naar zijn beste weten juist is.');
-    paragraphs.push(`Koper betaalt voor het voertuig ${payable} ${paymentPhrase(doc.paymentMethod)}.`);
+    if (showPayment) paragraphs.push(`Koper betaalt voor het voertuig ${payable} ${paymentPhrase(doc.paymentMethod)}.`);
   }
 
   const footer: string[] = [];
@@ -132,15 +131,6 @@ export const DocumentSheet = forwardRef<HTMLElement, { doc: AutoDocument; compan
   const sellerName = doc.type === 'inkoopverklaring' ? (doc.party.name || 'Verkoper') : (company.name || 'Verkoper');
   const buyerName = doc.type === 'inkoopverklaring' ? (company.name || 'Koper') : (doc.party.name || 'Koper');
   const payIban = doc.iban || company.iban;
-  const qrPayload = doc.type === 'factuur' && doc.showPaymentQr
-    ? epcPayload({
-      name: company.name,
-      iban: payIban,
-      amount: totals.payable,
-      reference: doc.number || 'Factuur',
-    })
-    : null;
-  const qrUrl = qrPayload ? qrDataUrl(qrPayload) : '';
 
   return (
     <article className="sheet" ref={ref}>
@@ -265,24 +255,16 @@ export const DocumentSheet = forwardRef<HTMLElement, { doc: AutoDocument; compan
         </div>
       </div>
 
-      {doc.type !== 'verkoopverklaring' && doc.type !== 'inkoopverklaring' && (
+      {showPayment && doc.type !== 'verkoopverklaring' && doc.type !== 'inkoopverklaring' && (
         <div className="sheet-pay">
-          <div className="sheet-pay-main">
-            <strong>Betaling · {PAYMENT_LABEL[doc.paymentMethod]}</strong>
-            <div>{paymentBlurb(doc, company, payable)}</div>
-            {doc.paymentMethod === 'bank' && payIban && <div>IBAN {formatIban(payIban)}</div>}
-            <div>Kenmerk {doc.paymentReference || doc.number}</div>
-          </div>
-          {qrUrl && (
-            <div className="sheet-qr">
-              <img src={qrUrl} alt="SEPA-betaalcode" width={112} height={112} />
-              <span>Scan om te betalen</span>
-            </div>
-          )}
+          <strong>Betaling · {PAYMENT_LABEL[doc.paymentMethod]}</strong>
+          <div>{paymentBlurb(doc, company, payable)}</div>
+          {doc.paymentMethod === 'bank' && payIban && <div>IBAN {formatIban(payIban)}</div>}
+          <div>Kenmerk {doc.paymentReference || doc.number}</div>
         </div>
       )}
 
-      {doc.type === 'inkoopverklaring' && doc.paymentMethod === 'bank' && doc.iban && (
+      {showPayment && doc.type === 'inkoopverklaring' && doc.paymentMethod === 'bank' && doc.iban && (
         <div className="sheet-pay">
           <strong>Betaling aan verkoper</strong>
           <div>IBAN {formatIban(doc.iban)} · kenmerk {doc.paymentReference || doc.number}</div>
