@@ -1,7 +1,0 @@
-<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 32 32">
-  <rect width="32" height="32" rx="7" fill="#111111"/>
-  <rect x="3" y="9" width="26" height="14" rx="2" fill="#F5C400" stroke="#111" stroke-width="1"/>
-  <rect x="3" y="9" width="7" height="14" fill="#003399"/>
-  <text x="6.5" y="18.2" text-anchor="middle" font-size="4.2" font-family="Arial, sans-serif" font-weight="700" fill="#fff">NL</text>
-  <text x="20" y="18.6" text-anchor="middle" font-size="6.2" font-family="Arial Narrow, Arial, sans-serif" font-weight="700" fill="#111">AP</text>
-</svg>

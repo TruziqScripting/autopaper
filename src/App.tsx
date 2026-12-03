@@ -165,14 +165,7 @@ export default function App() {
     <div className="app">
       <header className="topbar no-print">
         <button type="button" className="brand" onClick={() => setRoute({ name: 'dashboard' })}>
-          <span className="brand-mark" aria-hidden="true">
-            <svg viewBox="0 0 64 40" width="38" height="28">
-              <rect width="64" height="40" rx="4" fill="#F5C400" stroke="#161616" strokeWidth="2" />
-              <rect width="16" height="40" fill="#003399" />
-              <text x="8" y="24" textAnchor="middle" fontSize="8" fontFamily="Outfit, sans-serif" fontWeight="700" fill="#fff">NL</text>
-              <text x="40" y="26" textAnchor="middle" fontSize="14" fontFamily="Barlow Condensed, sans-serif" fontWeight="700" fill="#161616">AP</text>
-            </svg>
-          </span>
+          <img className="brand-mark" src={`${import.meta.env.BASE_URL}autopaper-logo.png`} alt="" />
           <span>
             <strong>AutoPaper</strong>
             <small>Voertuigdocumenten</small>

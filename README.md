@@ -27,4 +27,6 @@ npm run build
 npm run preview
 ```
 
+De site is gebouwd voor GitHub Pages op `https://truziqscripting.github.io/autopaper/`. Vite gebruikt daarom de basis `/autopaper/`. Een push naar `main` publiceert `dist` via `.github/workflows/deploy.yml`.
+
 De gegevens staan in `localStorage` onder de sleutel `autopaper.store.v1`.
