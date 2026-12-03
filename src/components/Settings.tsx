@@ -9,15 +9,32 @@ import { Field, Segmented } from './ui';
 interface SettingsProps {
   company: Company;
   counters: Counters;
+  signedIn: boolean;
+  ready: boolean;
   onChange: (company: Company) => void;
   onExport: () => void;
   onImport: (file: File) => void;
   onNotify: (message: string, tone?: 'ok' | 'err') => void;
+  onOpenPrivacy: () => void;
+  onDeleteAccount: () => void;
+  onWipeLocal: () => void;
 }
 
 const NUMBER_TYPES: DocumentType[] = ['factuur', 'offerte', 'verkoopverklaring', 'inkoopverklaring'];
 
-export function Settings({ company, counters, onChange, onExport, onImport, onNotify }: SettingsProps) {
+export function Settings({
+  company,
+  counters,
+  signedIn,
+  ready,
+  onChange,
+  onExport,
+  onImport,
+  onNotify,
+  onOpenPrivacy,
+  onDeleteAccount,
+  onWipeLocal,
+}: SettingsProps) {
   const fileRef = useRef<HTMLInputElement>(null);
   const importRef = useRef<HTMLInputElement>(null);
   const [dragOver, setDragOver] = useState(false);
@@ -227,6 +244,27 @@ export function Settings({ company, counters, onChange, onExport, onImport, onNo
           </div>
         </aside>
       </div>
+      <section className="card privacy-card">
+        <div className="card-body">
+          <h2>Privacy & gegevens</h2>
+          <p className="hint">
+            U bepaalt zelf wat er met uw gegevens gebeurt. Lees de privacyverklaring, of wis alles wat AutoPaper van u bewaart.
+          </p>
+          <div className="actions">
+            <button type="button" className="btn" onClick={onOpenPrivacy}>Privacyverklaring</button>
+            {ready && signedIn && (
+              <button type="button" className="btn btn-danger" onClick={onDeleteAccount}>
+                <Trash2 size={16} /> Account en alle gegevens verwijderen
+              </button>
+            )}
+            {ready && !signedIn && (
+              <button type="button" className="btn btn-danger-quiet" onClick={onWipeLocal}>
+                Lokale gegevens wissen
+              </button>
+            )}
+          </div>
+        </div>
+      </section>
     </div>
   );
 }
