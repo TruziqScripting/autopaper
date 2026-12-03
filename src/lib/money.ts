@@ -1,5 +1,6 @@
 import type { AutoDocument, VatMode } from '../types';
-import { formatKenteken, formatKm, joinParts, round2 } from './format';
+import { formatKm, joinParts, round2 } from './format';
+import { identifierDetail, vehicleMode } from './vehicleId';
 
 export interface MoneyLine {
   id: string;
@@ -47,13 +48,15 @@ export function calcTotals(doc: AutoDocument): Totals {
   const mode: VatMode = vatApplies ? 'btw' : 'marge';
   const includes = doc.priceIncludesVat;
   const title = joinParts([doc.vehicle.merk, doc.vehicle.model], ' ') || 'Voertuig';
-  const plate = formatKenteken(doc.vehicle.kenteken);
   const vehicle = splitAmount(doc.vehiclePrice, mode, includes);
+  const chassis = vehicleMode(doc.vehicle) === 'vin' || !doc.vehicle.vin.trim()
+    ? ''
+    : `Chassisnummer ${doc.vehicle.vin.trim().toUpperCase()}`;
   const lines: MoneyLine[] = [
     {
       id: 'vehicle',
       description: title,
-      detail: joinParts([plate ? `Kenteken ${plate}` : '', vehicleDetail(doc), doc.vehicle.vin ? `VIN ${doc.vehicle.vin}` : '']),
+      detail: joinParts([identifierDetail(doc.vehicle), vehicleDetail(doc), chassis]),
       ...vehicle,
     },
   ];

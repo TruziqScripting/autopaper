@@ -2,14 +2,13 @@ import html2canvas from 'html2canvas-pro';
 import { jsPDF } from 'jspdf';
 import type { AutoDocument } from '../types';
 import { DOC_TYPE_LABEL } from './documents';
-import { normalizeKenteken } from './format';
+import { fileToken } from './vehicleId';
 
 export const SHEET_WIDTH = 794;
 export const SHEET_HEIGHT = 1123;
 
 export function pdfFilename(doc: AutoDocument): string {
-  const plate = normalizeKenteken(doc.vehicle.kenteken);
-  const parts = [DOC_TYPE_LABEL[doc.type].replace(/\s+/g, ''), doc.number, plate].filter(Boolean);
+  const parts = [DOC_TYPE_LABEL[doc.type].replace(/\s+/g, ''), doc.number, fileToken(doc.vehicle)].filter(Boolean);
   return `${parts.join('-')}.pdf`;
 }
 

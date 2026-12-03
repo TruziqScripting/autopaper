@@ -23,7 +23,8 @@ import {
   emptyVehicle,
   STATUS_OPTIONS,
 } from './documents';
-import { clampDays } from './format';
+import { clampDays, formatEuKenteken, normalizeVin } from './format';
+import { countryCode, vehicleMode, VEHICLE_ID_MODES } from './vehicleId';
 
 export const STORE_KEY = 'autopaper.store.v1';
 export const THEME_KEY = 'autopaper.theme';
@@ -55,13 +56,17 @@ function sanitizeVehicle(value: unknown): Vehicle {
   const raw = asRecord(value);
   const base = emptyVehicle();
   if (!raw) return base;
+  const idMode = oneOf(raw.idMode, VEHICLE_ID_MODES, 'nl');
+  const kenteken = str(raw.kenteken, 18);
   return {
-    kenteken: str(raw.kenteken, 12),
+    idMode,
+    euCountry: countryCode(str(raw.euCountry, 4)),
+    kenteken: idMode === 'eu' ? formatEuKenteken(kenteken) : kenteken,
     merk: str(raw.merk, 80),
     model: str(raw.model, 120),
     bouwjaar: str(raw.bouwjaar, 4).replace(/\D/g, '').slice(0, 4),
     kilometerstand: str(raw.kilometerstand, 12).replace(/\D/g, ''),
-    vin: str(raw.vin, 20).toUpperCase(),
+    vin: normalizeVin(str(raw.vin, 32)),
     brandstof: str(raw.brandstof, 60),
     kleur: str(raw.kleur, 60),
     meldcode: str(raw.meldcode, 12),
@@ -95,9 +100,14 @@ function sanitizeTradeIn(value: unknown): TradeIn {
   const raw = asRecord(value);
   const base = emptyTradeIn();
   if (!raw) return base;
+  const idMode = oneOf(raw.idMode, VEHICLE_ID_MODES, 'nl');
+  const kenteken = str(raw.kenteken, 18);
   return {
     enabled: raw.enabled === true,
-    kenteken: str(raw.kenteken, 12),
+    idMode,
+    euCountry: countryCode(str(raw.euCountry, 4)),
+    kenteken: vehicleMode({ idMode }) === 'eu' ? formatEuKenteken(kenteken) : kenteken,
+    vin: normalizeVin(str(raw.vin, 32)),
     description: str(raw.description, 160),
     kilometerstand: str(raw.kilometerstand, 12).replace(/\D/g, ''),
     value: Math.max(0, num(raw.value)),

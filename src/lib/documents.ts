@@ -119,6 +119,8 @@ export function emptyParty(): Party {
 
 export function emptyVehicle(): Vehicle {
   return {
+    idMode: 'nl',
+    euCountry: 'DE',
     kenteken: '',
     merk: '',
     model: '',
@@ -133,7 +135,16 @@ export function emptyVehicle(): Vehicle {
 }
 
 export function emptyTradeIn(): TradeIn {
-  return { enabled: false, kenteken: '', description: '', kilometerstand: '', value: 0 };
+  return {
+    enabled: false,
+    idMode: 'nl',
+    euCountry: 'DE',
+    kenteken: '',
+    vin: '',
+    description: '',
+    kilometerstand: '',
+    value: 0,
+  };
 }
 
 export function emptyCounters(year = new Date().getFullYear()): Counters {

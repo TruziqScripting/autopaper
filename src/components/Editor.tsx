@@ -13,11 +13,13 @@ import {
   payableLabel,
   priceLabel,
 } from '../lib/documents';
-import { addDaysISO, formatBtw, formatEuro, formatIban, formatKenteken, formatPostcode } from '../lib/format';
+import { addDaysISO, formatBtw, formatEuro, formatIban, formatKenteken, formatPostcode, formatVin } from '../lib/format';
 import { calcTotals } from '../lib/money';
 import { lookupRdw } from '../lib/rdw';
+import { decodeVin } from '../lib/vin';
+import { ID_MODE_OPTIONS, vehicleMode, vinStatus } from '../lib/vehicleId';
 import { DocumentSheet } from './DocumentSheet';
-import { EuBadge, EuroInput, Field, KmInput, Modal, PaperStage, Segmented } from './ui';
+import { CountrySelect, EuroInput, Field, KmInput, Modal, PaperStage, PlateField, Segmented, VinField } from './ui';
 
 const QUICK_LINES = ['Afleverkosten', 'Garantiepakket', 'Accessoires', 'Banden', 'Leges'];
 const FUELS = ['Benzine', 'Diesel', 'Elektrisch', 'Hybride', 'Plug-in hybride', 'LPG', 'CNG', 'Waterstof'];
@@ -57,6 +59,8 @@ export function Editor({
   const [tab, setTab] = useState<'form' | 'preview'>('form');
   const [rdwState, setRdwState] = useState<'idle' | 'loading' | 'ok' | 'err'>('idle');
   const [rdwMessage, setRdwMessage] = useState('');
+  const [vinState, setVinState] = useState<'idle' | 'loading' | 'ok' | 'warn' | 'err'>('idle');
+  const [vinMessage, setVinMessage] = useState('');
   const [confirmDelete, setConfirmDelete] = useState(false);
   const sales = doc.type !== 'inkoopverklaring';
   const totals = calcTotals(doc);
@@ -77,6 +81,10 @@ export function Editor({
     patch({ vehicle: { ...doc.vehicle, ...partial } });
   }
 
+  function patchTrade(partial: Partial<AutoDocument['tradeIn']>) {
+    patch({ tradeIn: { ...doc.tradeIn, ...partial } });
+  }
+
   function patchParty(partial: Partial<Party>) {
     patch({ party: { ...doc.party, ...partial } });
   }
@@ -87,12 +95,17 @@ export function Editor({
     try {
       const result = await lookupRdw(doc.vehicle.kenteken);
       const vehicle = { ...doc.vehicle };
-      (Object.keys(result.vehicle) as Array<keyof Vehicle>).forEach((key) => {
-        const value = result.vehicle[key];
-        if (typeof value === 'string' && value.trim()) {
-          vehicle[key] = key === 'kenteken' ? formatKenteken(value) : value;
-        }
-      });
+      const filled = result.vehicle;
+      if (filled.kenteken?.trim()) vehicle.kenteken = formatKenteken(filled.kenteken);
+      if (filled.merk?.trim()) vehicle.merk = filled.merk;
+      if (filled.model?.trim()) vehicle.model = filled.model;
+      if (filled.bouwjaar?.trim()) vehicle.bouwjaar = filled.bouwjaar;
+      if (filled.kilometerstand?.trim()) vehicle.kilometerstand = filled.kilometerstand;
+      if (filled.vin?.trim()) vehicle.vin = filled.vin;
+      if (filled.brandstof?.trim()) vehicle.brandstof = filled.brandstof;
+      if (filled.kleur?.trim()) vehicle.kleur = filled.kleur;
+      if (filled.meldcode?.trim()) vehicle.meldcode = filled.meldcode;
+      if (filled.apkVervaldatum?.trim()) vehicle.apkVervaldatum = filled.apkVervaldatum;
       patch({ vehicle });
       setRdwState('ok');
       setRdwMessage(result.fuelNote
@@ -107,6 +120,28 @@ export function Editor({
     }
   }
 
+  async function fetchVin() {
+    setVinState('loading');
+    setVinMessage('');
+    try {
+      const result = await decodeVin(doc.vehicle.vin);
+      const vehicle = { ...doc.vehicle };
+      (['merk', 'model', 'bouwjaar', 'brandstof'] as const).forEach((key) => {
+        const value = result.vehicle[key];
+        if (value && value.trim()) vehicle[key] = value;
+      });
+      patch({ vehicle });
+      setVinState(result.tone);
+      setVinMessage(result.message);
+      onNotify(result.message, 'ok');
+    } catch (error) {
+      const message = error instanceof Error ? error.message : 'Het chassisnummer kon niet worden gedecodeerd.';
+      setVinState('err');
+      setVinMessage(message);
+      onNotify(message, 'err');
+    }
+  }
+
   function addLine(description: string) {
     const line: LineItem = { id: crypto.randomUUID(), description, amount: 0 };
     patch({ lineItems: [...doc.lineItems, line] });
@@ -116,13 +151,22 @@ export function Editor({
     const missing: string[] = [];
     if (!company.name.trim()) missing.push('bedrijfsnaam');
     if (!doc.party.name.trim()) missing.push(doc.type === 'inkoopverklaring' ? 'verkoper' : 'klant');
-    if (!doc.vehicle.kenteken.trim() && !doc.vehicle.merk.trim()) missing.push('voertuig');
+    const identified = vehicleMode(doc.vehicle) === 'vin' ? doc.vehicle.vin.trim() : doc.vehicle.kenteken.trim();
+    if (!identified && !doc.vehicle.merk.trim()) missing.push('voertuig');
     if (missing.length) onNotify(`PDF wordt gemaakt. Nog leeg: ${missing.join(', ')}.`, 'err');
     onPdf();
   }
 
   const warrantyCustom = !WARRANTY_PRESETS.includes(doc.warranty as typeof WARRANTY_PRESETS[number]);
   const methods = doc.type === 'inkoopverklaring' ? PURCHASE_METHODS : PAYMENT_METHODS;
+  const idMode = vehicleMode(doc.vehicle);
+  const tradeMode = vehicleMode(doc.tradeIn);
+  const vinLook = vinStatus(doc.vehicle.vin);
+  const modeHint = idMode === 'eu'
+    ? 'Wit Europees kenteken. Het land staat in de blauwe balk. Spaties en streepjes blijven staan.'
+    : idMode === 'vin'
+      ? 'Voor import, export of een voertuig zonder kenteken. Het chassisnummer is dan het kenmerk.'
+      : 'Geel Nederlands kenteken. Gegevens kunnen via RDW worden opgehaald.';
 
   return (
     <div className="editor-shell">
@@ -270,20 +314,74 @@ export function Editor({
           <section className="card">
             <header className="card-head"><h2>Voertuig</h2></header>
             <div className="card-body">
-              <Field label="Kenteken" htmlFor="kenteken">
-                <div className="plate-row">
-                  <label className="plate-field">
-                    <EuBadge />
-                    <PlateInput value={doc.vehicle.kenteken} onChange={(kenteken) => { setRdwState('idle'); patchVehicle({ kenteken }); }} />
-                  </label>
-                  <button type="button" className="btn" onClick={fetchRdw} disabled={rdwState === 'loading'}>
-                    {rdwState === 'loading' ? <Loader2 size={16} className="spin" /> : null}
-                    Haal gegevens op (RDW)
-                  </button>
-                </div>
-                {rdwState === 'err' && <p className="field-error">{rdwMessage}</p>}
-                {rdwState === 'ok' && <p className="field-ok">{rdwMessage}</p>}
+              <Field label="Identificatie" hint={modeHint}>
+                <Segmented
+                  className="segmented-id"
+                  label="Voertuigidentificatie"
+                  value={idMode}
+                  onChange={(next) => {
+                    setRdwState('idle');
+                    setVinState('idle');
+                    patchVehicle({ idMode: next });
+                  }}
+                  options={ID_MODE_OPTIONS}
+                />
               </Field>
+              {idMode === 'nl' && (
+                <Field label="Kenteken" htmlFor="kenteken">
+                  <div className="plate-row">
+                    <PlateField
+                      id="kenteken"
+                      tone="nl"
+                      value={doc.vehicle.kenteken}
+                      placeholder="XX-999-X"
+                      onChange={(kenteken) => { setRdwState('idle'); patchVehicle({ kenteken }); }}
+                    />
+                    <button type="button" className="btn" onClick={fetchRdw} disabled={rdwState === 'loading'}>
+                      {rdwState === 'loading' ? <Loader2 size={16} className="spin" /> : null}
+                      Haal gegevens op (RDW)
+                    </button>
+                  </div>
+                  {rdwState === 'err' && <p className="field-error">{rdwMessage}</p>}
+                  {rdwState === 'ok' && <p className="field-ok">{rdwMessage}</p>}
+                </Field>
+              )}
+              {idMode === 'eu' && (
+                <>
+                  <Field label="Land" htmlFor="eu-country">
+                    <CountrySelect id="eu-country" value={doc.vehicle.euCountry} onChange={(euCountry) => patchVehicle({ euCountry })} />
+                  </Field>
+                  <Field label="Kenteken" htmlFor="kenteken" hint="Bijvoorbeeld B-AB 1234, 1-ABC-234 of AB-123-CD.">
+                    <PlateField
+                      id="kenteken"
+                      tone="eu"
+                      country={doc.vehicle.euCountry}
+                      value={doc.vehicle.kenteken}
+                      placeholder="B-AB 1234"
+                      onChange={(kenteken) => patchVehicle({ kenteken })}
+                    />
+                  </Field>
+                </>
+              )}
+              {idMode === 'vin' && (
+                <Field label="Chassisnummer (VIN)" htmlFor="vin">
+                  <div className="plate-row">
+                    <VinField
+                      id="vin"
+                      value={doc.vehicle.vin}
+                      onChange={(vin) => { setVinState('idle'); patchVehicle({ vin }); }}
+                    />
+                    <button type="button" className="btn" onClick={fetchVin} disabled={vinState === 'loading'}>
+                      {vinState === 'loading' ? <Loader2 size={16} className="spin" /> : null}
+                      Decodeer VIN
+                    </button>
+                  </div>
+                  {vinState === 'idle' && <p className={vinLook.tone === 'ok' ? 'field-ok' : vinLook.tone === 'warn' ? 'field-warn' : 'hint'}>{vinLook.hint}</p>}
+                  {vinState === 'ok' && <p className="field-ok">{vinMessage}</p>}
+                  {vinState === 'warn' && <p className="field-warn">{vinMessage}</p>}
+                  {vinState === 'err' && <p className="field-error">{vinMessage}</p>}
+                </Field>
+              )}
               <div className="grid-2">
                 <Field label="Merk" htmlFor="merk"><input id="merk" className="control" value={doc.vehicle.merk} onChange={(event) => patchVehicle({ merk: event.target.value })} /></Field>
                 <Field label="Model" htmlFor="model"><input id="model" className="control" value={doc.vehicle.model} onChange={(event) => patchVehicle({ model: event.target.value })} /></Field>
@@ -295,7 +393,28 @@ export function Editor({
                 <Field label="Kleur" htmlFor="color">
                   <input id="color" className="control" list="kleuren" value={doc.vehicle.kleur} onChange={(event) => patchVehicle({ kleur: event.target.value })} />
                 </Field>
-                <Field label="VIN / chassisnummer" htmlFor="vin"><input id="vin" className="control" value={doc.vehicle.vin} onChange={(event) => patchVehicle({ vin: event.target.value.toUpperCase() })} /></Field>
+                {idMode !== 'vin' && (
+                  <Field label="Chassisnummer" htmlFor="vin">
+                    <div className="vin-inline">
+                      <input
+                        id="vin"
+                        className="control vin-input"
+                        value={doc.vehicle.vin}
+                        placeholder="Optioneel"
+                        autoCapitalize="characters"
+                        autoCorrect="off"
+                        autoComplete="off"
+                        spellCheck={false}
+                        maxLength={17}
+                        onChange={(event) => patchVehicle({ vin: formatVin(event.target.value) })}
+                      />
+                      <span className={`vin-count${vinLook.tone === 'ok' ? ' is-ok' : ''}${vinLook.tone === 'warn' ? ' is-warn' : ''}`}>{vinLook.countLabel}</span>
+                    </div>
+                    <p className={vinLook.tone === 'ok' ? 'field-ok' : vinLook.tone === 'warn' ? 'field-warn' : 'hint'}>
+                      {doc.vehicle.vin.trim() ? vinLook.hint : 'Optioneel. Een standaard VIN heeft 17 tekens.'}
+                    </p>
+                  </Field>
+                )}
                 <Field label="Meldcode" htmlFor="meldcode"><input id="meldcode" className="control" value={doc.vehicle.meldcode} onChange={(event) => patchVehicle({ meldcode: event.target.value })} /></Field>
                 <Field label="APK-vervaldatum" htmlFor="apk"><input id="apk" className="control" type="date" value={doc.vehicle.apkVervaldatum} onChange={(event) => patchVehicle({ apkVervaldatum: event.target.value })} /></Field>
               </div>
@@ -371,19 +490,46 @@ export function Editor({
                     {doc.type === 'offerte' ? 'Inruilschatting toevoegen' : 'Inruil toevoegen'}
                   </label>
                   {doc.tradeIn.enabled && (
-                    <div className="grid-2">
-                      <Field label="Kenteken inruil" htmlFor="trade-plate">
-                        <input id="trade-plate" className="control" value={doc.tradeIn.kenteken} onChange={(event) => patch({ tradeIn: { ...doc.tradeIn, kenteken: formatKenteken(event.target.value) } })} />
-                      </Field>
-                      <Field label="Merk / model" htmlFor="trade-desc">
-                        <input id="trade-desc" className="control" value={doc.tradeIn.description} onChange={(event) => patch({ tradeIn: { ...doc.tradeIn, description: event.target.value } })} />
-                      </Field>
-                      <Field label="Kilometerstand" htmlFor="trade-km">
-                        <KmInput id="trade-km" value={doc.tradeIn.kilometerstand} onChange={(kilometerstand) => patch({ tradeIn: { ...doc.tradeIn, kilometerstand } })} />
-                      </Field>
-                      <Field label="Inruilwaarde" htmlFor="trade-value" hint="Wordt afgetrokken van het te betalen bedrag">
-                        <EuroInput id="trade-value" value={doc.tradeIn.value} onChange={(value) => patch({ tradeIn: { ...doc.tradeIn, value } })} />
-                      </Field>
+                    <div className="trade-block">
+                      <Segmented
+                        className="segmented-id"
+                        label="Identificatie inruil"
+                        value={tradeMode}
+                        onChange={(next) => patchTrade({ idMode: next })}
+                        options={ID_MODE_OPTIONS}
+                      />
+                      {tradeMode === 'eu' && (
+                        <Field label="Land inruil" htmlFor="trade-country">
+                          <CountrySelect id="trade-country" value={doc.tradeIn.euCountry} onChange={(euCountry) => patchTrade({ euCountry })} pills={false} />
+                        </Field>
+                      )}
+                      {tradeMode === 'vin' ? (
+                        <Field label="Chassisnummer inruil" htmlFor="trade-vin" hint="Voor een inruil zonder kenteken.">
+                          <VinField id="trade-vin" value={doc.tradeIn.vin} onChange={(vin) => patchTrade({ vin })} />
+                        </Field>
+                      ) : (
+                        <Field label="Kenteken inruil" htmlFor="trade-plate">
+                          <PlateField
+                            id="trade-plate"
+                            tone={tradeMode === 'eu' ? 'eu' : 'nl'}
+                            country={doc.tradeIn.euCountry}
+                            value={doc.tradeIn.kenteken}
+                            placeholder={tradeMode === 'eu' ? '1-ABC-234' : 'XX-999-X'}
+                            onChange={(kenteken) => patchTrade({ kenteken })}
+                          />
+                        </Field>
+                      )}
+                      <div className="grid-2">
+                        <Field label="Merk / model" htmlFor="trade-desc">
+                          <input id="trade-desc" className="control" value={doc.tradeIn.description} onChange={(event) => patchTrade({ description: event.target.value })} />
+                        </Field>
+                        <Field label="Kilometerstand" htmlFor="trade-km">
+                          <KmInput id="trade-km" value={doc.tradeIn.kilometerstand} onChange={(kilometerstand) => patchTrade({ kilometerstand })} />
+                        </Field>
+                        <Field label="Inruilwaarde" htmlFor="trade-value" hint="Wordt afgetrokken van het te betalen bedrag">
+                          <EuroInput id="trade-value" value={doc.tradeIn.value} onChange={(value) => patchTrade({ value })} />
+                        </Field>
+                      </div>
                     </div>
                   )}
                 </>
@@ -500,6 +646,14 @@ export function Editor({
         </aside>
       </div>
 
+      <div className="editor-dock no-print">
+        <span className="saved" title="Opgeslagen in deze browser">Opgeslagen</span>
+        <button type="button" className="btn" onClick={onPrint}><Printer size={16} /> Afdrukken</button>
+        <button type="button" className="btn btn-primary" onClick={handlePdf} disabled={pdfBusy}>
+          {pdfBusy ? <Loader2 size={16} className="spin" /> : <Download size={16} />} PDF
+        </button>
+      </div>
+
       {confirmDelete && (
         <Modal title="Document verwijderen?" confirmLabel="Verwijderen" danger onClose={() => setConfirmDelete(false)} onConfirm={onDelete}>
           <p>{doc.number} wordt definitief uit deze browser verwijderd.</p>
@@ -509,18 +663,3 @@ export function Editor({
   );
 }
 
-function PlateInput({ value, onChange }: { value: string; onChange: (value: string) => void }) {
-  return (
-    <input
-      id="kenteken"
-      value={value}
-      placeholder="XX-999-X"
-      aria-label="Kenteken"
-      autoCapitalize="characters"
-      autoCorrect="off"
-      spellCheck={false}
-      maxLength={8}
-      onChange={(event) => onChange(formatKenteken(event.target.value))}
-    />
-  );
-}

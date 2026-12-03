@@ -2,10 +2,11 @@ import { useMemo, useRef, useState } from 'react';
 import { Copy, Download, FileInput, Pencil, Plus, Search, Trash2, Upload } from 'lucide-react';
 import type { AutoDocument, DocumentType, Store } from '../types';
 import { DOC_TYPE_HINT, DOC_TYPE_LABEL, STATUS_LABEL } from '../lib/documents';
-import { formatDate, formatEuro, normalizeKenteken } from '../lib/format';
+import { formatDate, formatEuro } from '../lib/format';
 import { calcTotals } from '../lib/money';
 import { isCompanyEmpty } from '../lib/storage';
-import { Menu, Modal, Plate } from './ui';
+import { documentMatchesQuery } from '../lib/vehicleId';
+import { Menu, Modal, VehicleMark } from './ui';
 
 const FILTERS: Array<{ id: 'alle' | DocumentType; label: string }> = [
   { id: 'alle', label: 'Alle' },
@@ -51,25 +52,10 @@ export function Dashboard({
   const fileRef = useRef<HTMLInputElement>(null);
 
   const documents = useMemo(() => {
-    const needle = query.trim().toLowerCase();
-    const plate = normalizeKenteken(query);
     return [...store.documents]
       .sort((a, b) => b.updatedAt.localeCompare(a.updatedAt))
       .filter((doc) => filter === 'alle' || doc.type === filter)
-      .filter((doc) => {
-        if (!needle) return true;
-        const haystack = [
-          doc.number,
-          doc.party.name,
-          doc.party.city,
-          doc.vehicle.merk,
-          doc.vehicle.model,
-          doc.vehicle.kenteken,
-          normalizeKenteken(doc.vehicle.kenteken),
-          doc.vehicle.vin,
-        ].join(' ').toLowerCase();
-        return haystack.includes(needle) || (plate.length >= 2 && normalizeKenteken(doc.vehicle.kenteken).includes(plate));
-      });
+      .filter((doc) => documentMatchesQuery(doc, query));
   }, [store.documents, query, filter]);
 
   const openInvoices = store.documents.filter((doc) => doc.type === 'factuur' && doc.status === 'openstaand');
@@ -125,7 +111,7 @@ export function Dashboard({
           <input
             value={query}
             onChange={(event) => setQuery(event.target.value)}
-            placeholder="Kenteken, klant of nummer"
+            placeholder="Kenteken, chassisnummer, klant of nummer"
             aria-label="Zoeken"
           />
         </label>
@@ -202,7 +188,7 @@ export function Dashboard({
                       </td>
                       <td>
                         <div className="vehicle-cell">
-                          {doc.vehicle.kenteken ? <Plate value={doc.vehicle.kenteken} size="sm" /> : <small>Geen kenteken</small>}
+                          <VehicleMark vehicle={doc.vehicle} size="sm" showEmpty />
                           <small>{[doc.vehicle.merk, doc.vehicle.model].filter(Boolean).join(' ') || 'Voertuig'}</small>
                         </div>
                       </td>
@@ -237,7 +223,7 @@ export function Dashboard({
                   <button type="button" className="stretch" onClick={() => onOpen(doc.id)}>
                     <h3>{doc.number}</h3>
                     <div>{doc.party.name || 'Naamloos'} · {formatDate(doc.date)}</div>
-                    <div style={{ marginTop: 8 }}>{doc.vehicle.kenteken ? <Plate value={doc.vehicle.kenteken} size="sm" /> : 'Geen kenteken'}</div>
+                    <div style={{ marginTop: 8 }}><VehicleMark vehicle={doc.vehicle} size="sm" showEmpty /></div>
                     <div>{[doc.vehicle.merk, doc.vehicle.model].filter(Boolean).join(' ') || 'Voertuig'}</div>
                     <strong>{formatEuro(totals.payable)}</strong>
                   </button>

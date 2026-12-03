@@ -105,6 +105,35 @@ export function formatKenteken(input: string): string {
   return raw;
 }
 
+/** EU plates keep their own spaces and hyphens; Dutch sidecode dashes are not applied. */
+export function formatEuKenteken(input: string): string {
+  return input
+    .toUpperCase()
+    .replace(/[^A-Z0-9 -]/g, '')
+    .replace(/ {2,}/g, ' ')
+    .replace(/-{2,}/g, '-')
+    .slice(0, 16);
+}
+
+/** Dutch sidecodes for 1–6 characters. Longer plates stay intact instead of being cut to BAB123. */
+export function displayNlKenteken(input: string): string {
+  const compact = compactId(input);
+  if (compact.length > 6) return formatEuKenteken(input).trim();
+  return formatKenteken(input);
+}
+
+export function normalizeVin(input: string): string {
+  return input.toUpperCase().replace(/[^A-Z0-9]/g, '').slice(0, 20);
+}
+
+export function formatVin(input: string): string {
+  return normalizeVin(input).slice(0, 17);
+}
+
+export function compactId(input: string): string {
+  return input.toUpperCase().replace(/[^A-Z0-9]/g, '');
+}
+
 export function formatIban(input: string): string {
   const raw = input.toUpperCase().replace(/[^A-Z0-9]/g, '').slice(0, 34);
   return raw.replace(/(.{4})/g, '$1 ').trim();
