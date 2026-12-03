@@ -1,6 +1,6 @@
 # AutoPaper
 
-Nederlandse webapp voor autobedrijven en particuliere verkopers. Maak verkoopfacturen (btw en marge), offertes, koopovereenkomsten en inkoopverklaringen, bekijk ze als A4 en download een PDF. Zonder account blijft alles lokaal in de browser. Met een account (magic link, geen wachtwoord) synchroniseren profiel, documenten en het klantboek via Supabase.
+Nederlandse webapp voor autobedrijven en particuliere verkopers. Maak verkoopfacturen (btw en marge), offertes, koopovereenkomsten en inkoopverklaringen, bekijk ze als A4 en download een PDF. Zonder account blijft alles lokaal in de browser. Met een account (e-mail en wachtwoord) synchroniseren profiel, documenten en het klantboek via Supabase.
 
 ## Mogelijkheden
 

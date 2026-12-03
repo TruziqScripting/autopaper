@@ -62,7 +62,7 @@ export function PrivacyModal({ onClose }: { onClose: () => void }) {
                 <strong>Document- en klantboekgegevens.</strong> NAW-gegevens van relaties, optioneel legitimatiegegevens, voertuiggegevens en handtekeningen.
               </li>
               <li>
-                <strong>Accountgegevens.</strong> Alleen je e-mailadres, om in te loggen via een magic link. We slaan geen wachtwoorden op.
+                <strong>Accountgegevens.</strong> Je e-mailadres en een versleuteld wachtwoord, om in te loggen via Supabase Auth. Een vergeten wachtwoord stel je opnieuw in via een herstellink in je e-mail.
               </li>
             </ul>
           </section>
