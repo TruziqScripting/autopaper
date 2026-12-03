@@ -182,9 +182,11 @@ export function Customers({ customers, onSave, onDelete, onCreateDocument }: Cus
         <section className="empty">
           <h2>Nog geen relaties</h2>
           <p className="lede" style={{ marginInline: 'auto' }}>
-            Voeg een particulier of bedrijf toe. Vanuit een document kunt u iemand ook in het klantboek bewaren.
+            Voeg uw eerste particulier of bedrijf toe. Vanuit een document kunt u iemand ook in het klantboek bewaren.
           </p>
-          <button type="button" className="btn btn-primary" onClick={openNew}><Plus size={18} /> Nieuwe relatie</button>
+          <div className="actions">
+            <button type="button" className="btn btn-primary" onClick={openNew}><Plus size={18} /> Nieuwe relatie</button>
+          </div>
         </section>
       ) : visible.length === 0 ? (
         <section className="empty">
