@@ -4,10 +4,13 @@ import type { AutoDocument, CustomerRecord, DocStatus, DocumentType, Party, Rout
 import { AccountButton } from './components/AccountButton';
 import { Customers } from './components/Customers';
 import { Dashboard } from './components/Dashboard';
+import { DeleteAccountDialog } from './components/DeleteAccountDialog';
 import { DocumentSheet } from './components/DocumentSheet';
 import { Editor } from './components/Editor';
+import { PrivacyLink, PrivacyModal } from './components/PrivacyModal';
 import { Settings } from './components/Settings';
 import { Menu, Modal, ToastView } from './components/ui';
+import { requestAccountDeletion } from './lib/account';
 import { stampStore } from './lib/cloud';
 import { listCustomers, removeCustomer, saveCustomerRecord, upsertCustomer } from './lib/customers';
 import {
@@ -17,10 +20,12 @@ import {
   DOC_TYPE_HINT,
   DOC_TYPE_LABEL,
   duplicateDocument,
+  emptyStore,
 } from './lib/documents';
 import { downloadPdf, pdfFilename } from './lib/pdf';
 import { appendSample } from './lib/sample';
-import { exportPayload, loadStore, parseBackup, persistStore, THEME_KEY } from './lib/storage';
+import { clearAutoPaperStorage, exportPayload, loadStore, parseBackup, persistStore, THEME_KEY } from './lib/storage';
+import { supabase } from './lib/supabase';
 import { useCloudSync } from './lib/useCloudSync';
 import { todayISO } from './lib/format';
 
@@ -44,16 +49,75 @@ export default function App() {
   const [pdfBusy, setPdfBusy] = useState(false);
   const [exportDoc, setExportDoc] = useState<AutoDocument | null>(null);
   const [pendingImport, setPendingImport] = useState<Store | null>(null);
+  const [privacyOpen, setPrivacyOpen] = useState(false);
+  const [deleteOpen, setDeleteOpen] = useState(false);
+  const [deleteError, setDeleteError] = useState<string | null>(null);
+  const [deleting, setDeleting] = useState(false);
+  const [wipeOpen, setWipeOpen] = useState(false);
   const paperRef = useRef<HTMLElement>(null);
   const toastTimer = useRef<number | null>(null);
   const persistHold = useRef(false);
+  const pushHold = useRef(false);
 
   const notify = useCallback((message: string, tone: 'ok' | 'err' = 'ok') => {
     setToast({ message, tone });
     if (toastTimer.current) window.clearTimeout(toastTimer.current);
     toastTimer.current = window.setTimeout(() => setToast(null), 4200);
   }, []);
-  const cloud = useCloudSync(store, setStore, notify, persistHold);
+  const cloud = useCloudSync(store, setStore, notify, persistHold, pushHold);
+
+  const openPrivacy = useCallback(() => setPrivacyOpen(true), []);
+
+  function closeTransient() {
+    setPrivacyOpen(false);
+    setDeleteOpen(false);
+    setWipeOpen(false);
+    setDeleteError(null);
+    setPendingImport(null);
+    setPaperDoc(null);
+    setExportDoc(null);
+  }
+
+  function wipeLocal() {
+    persistHold.current = true;
+    clearAutoPaperStorage();
+    setStore(emptyStore());
+    closeTransient();
+    setRoute({ name: 'dashboard' });
+    notify('De lokale gegevens in deze browser zijn gewist.');
+    window.setTimeout(() => { persistHold.current = false; }, 0);
+  }
+
+  async function deleteAccount() {
+    if (deleting) return;
+    setDeleteError(null);
+    setDeleting(true);
+    pushHold.current = true;
+    const result = await requestAccountDeletion();
+    if (!result.ok) {
+      pushHold.current = false;
+      setDeleting(false);
+      setDeleteError(result.message);
+      return;
+    }
+    persistHold.current = true;
+    try {
+      const { error: signOutError } = await supabase.auth.signOut();
+      if (signOutError) await supabase.auth.signOut({ scope: 'local' });
+    } catch {
+      try { await supabase.auth.signOut({ scope: 'local' }); } catch { /* De lokale sessie blijft dan staan tot de browser hem loslaat. */ }
+    }
+    clearAutoPaperStorage();
+    setStore(emptyStore());
+    closeTransient();
+    setRoute({ name: 'dashboard' });
+    setDeleting(false);
+    notify('Je account en alle gegevens zijn definitief verwijderd.');
+    window.setTimeout(() => {
+      persistHold.current = false;
+      pushHold.current = false;
+    }, 0);
+  }
 
   const onPaper = useCallback((doc: AutoDocument | null) => {
     setPaperDoc(doc);
@@ -228,7 +292,16 @@ export default function App() {
           </button>
         </nav>
         <div className="topbar-actions">
-          <AccountButton email={cloud.email} phase={cloud.phase} ready={cloud.ready} />
+          <AccountButton
+            email={cloud.email}
+            phase={cloud.phase}
+            ready={cloud.ready}
+            onOpenPrivacy={openPrivacy}
+            onDeleteAccount={() => {
+              setDeleteError(null);
+              setDeleteOpen(true);
+            }}
+          />
           <Menu
             label={<><Plus size={18} /> <span className="new-doc-full">Nieuw document</span><span className="new-doc-short">Nieuw</span></>}
             items={(['factuur', 'offerte', 'verkoopverklaring', 'inkoopverklaring'] as const).map((type) => ({
@@ -273,10 +346,18 @@ export default function App() {
           <Settings
             company={store.company}
             counters={store.counters}
+            signedIn={Boolean(cloud.email)}
+            ready={cloud.ready}
             onChange={(company) => setStore((prev) => ({ ...prev, company, profileUpdatedAt: new Date().toISOString() }))}
             onExport={exportBackup}
             onImport={requestImport}
             onNotify={notify}
+            onOpenPrivacy={openPrivacy}
+            onDeleteAccount={() => {
+              setDeleteError(null);
+              setDeleteOpen(true);
+            }}
+            onWipeLocal={() => setWipeOpen(true)}
           />
         )}
         {route.name === 'editor' && active && (
@@ -297,14 +378,17 @@ export default function App() {
             onPdf={() => void downloadCurrent()}
             onPrint={() => window.print()}
             onNotify={notify}
+            onOpenPrivacy={openPrivacy}
           />
         )}
         {route.name === 'editor' && !active && (
           <div className="page">
             <h1>Document niet gevonden</h1>
             <button type="button" className="btn" onClick={() => setRoute({ name: 'dashboard' })}>Terug naar overzicht</button>
+            <PrivacyLink onOpen={openPrivacy} />
           </div>
         )}
+        {route.name !== 'editor' && <PrivacyLink onOpen={openPrivacy} />}
       </main>
 
       {paperDoc && (
@@ -351,6 +435,28 @@ export default function App() {
           </p>
         </Modal>
       )}
+      {wipeOpen && (
+        <Modal
+          title="Lokale gegevens wissen?"
+          confirmLabel="Lokale gegevens wissen"
+          danger
+          onClose={() => setWipeOpen(false)}
+          onConfirm={wipeLocal}
+        >
+          <p>
+            Dit wist in deze browser uw profielgegevens, alle opgeslagen documenten en het klantboek. Dit kan niet ongedaan worden gemaakt.
+          </p>
+        </Modal>
+      )}
+      {deleteOpen && (
+        <DeleteAccountDialog
+          busy={deleting}
+          error={deleteError}
+          onClose={() => { if (!deleting) setDeleteOpen(false); }}
+          onConfirm={() => { void deleteAccount(); }}
+        />
+      )}
+      {privacyOpen && <PrivacyModal onClose={() => setPrivacyOpen(false)} />}
       <ToastView toast={toast} />
     </div>
   );
