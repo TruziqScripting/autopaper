@@ -25,6 +25,7 @@ export function sampleCompany(): Company {
     website: 'www.autohuisdelinde.nl',
     paymentTermDays: 14,
     footer: 'Op al onze leveringen zijn onze algemene voorwaarden van toepassing. Het voertuig blijft eigendom van Autohuis De Linde tot de koopprijs volledig is voldaan.',
+    signature: '',
   };
 }
 

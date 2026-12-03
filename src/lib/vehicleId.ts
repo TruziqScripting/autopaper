@@ -123,6 +123,17 @@ export function tradeMention(trade: TradeIn): string {
   return displayNlKenteken(trade.kenteken);
 }
 
+/** Readable plate or VIN for a PDF filename, keeping Dutch dashes. */
+export function filenameToken(vehicle: Vehicle): string {
+  const mode = vehicleMode(vehicle);
+  if (mode === 'vin') return compactId(vehicle.vin).slice(0, 17);
+  if (mode === 'eu') {
+    const plate = formatEuKenteken(vehicle.kenteken).trim().replace(/\s+/g, '-');
+    return plate ? `${countryCode(vehicle.euCountry)}-${plate}` : '';
+  }
+  return displayNlKenteken(vehicle.kenteken);
+}
+
 export function fileToken(vehicle: Vehicle): string {
   const mode = vehicleMode(vehicle);
   if (mode === 'vin') return compactId(vehicle.vin).slice(0, 17);

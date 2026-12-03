@@ -2,14 +2,18 @@ import html2canvas from 'html2canvas-pro';
 import { jsPDF } from 'jspdf';
 import type { AutoDocument } from '../types';
 import { DOC_TYPE_LABEL } from './documents';
-import { fileToken } from './vehicleId';
+import { filenameToken } from './vehicleId';
 
 export const SHEET_WIDTH = 794;
 export const SHEET_HEIGHT = 1123;
 
+function filePart(value: string): string {
+  return value.replace(/[\\/:*?"<>|]+/g, '').replace(/\s+/g, '').trim();
+}
+
 export function pdfFilename(doc: AutoDocument): string {
-  const parts = [DOC_TYPE_LABEL[doc.type].replace(/\s+/g, ''), doc.number, fileToken(doc.vehicle)].filter(Boolean);
-  return `${parts.join('-')}.pdf`;
+  const parts = [filePart(DOC_TYPE_LABEL[doc.type]), filePart(doc.number), filePart(filenameToken(doc.vehicle))].filter(Boolean);
+  return `${parts.join('_')}.pdf`;
 }
 
 export async function downloadPdf(source: HTMLElement, filename: string): Promise<void> {

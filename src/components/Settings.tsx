@@ -2,6 +2,7 @@ import { useRef, useState } from 'react';
 import { Trash2, Upload } from 'lucide-react';
 import type { Company } from '../types';
 import { formatBtw, formatIban, formatPostcode, initials } from '../lib/format';
+import { SignaturePad } from './SignaturePad';
 import { Field } from './ui';
 
 interface SettingsProps {
@@ -122,6 +123,16 @@ export function Settings({ company, onChange, onExport, onImport, onNotify }: Se
                 />
               </Field>
             </div>
+            <Field
+              label="Standaard handtekening verkoper"
+              hint="Eén klik op een nieuwe koop- of inkoopovereenkomst. Op een verkoopverklaring vult dit de verkoper, op een inkoopverklaring de koper."
+            >
+              <SignaturePad
+                label="Standaard handtekening verkoper"
+                value={company.signature}
+                onChange={(signature) => patch({ signature })}
+              />
+            </Field>
             <Field label="Standaard voettekst" htmlFor="company-footer" hint="Staat onderaan elk document.">
               <textarea id="company-footer" className="control" value={company.footer} onChange={(event) => patch({ footer: event.target.value })} />
             </Field>

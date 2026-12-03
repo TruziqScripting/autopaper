@@ -8,12 +8,28 @@ import {
   payableLabel,
   PAYMENT_LABEL,
 } from '../lib/documents';
+import { epcPayload } from '../lib/epc';
 import { formatDate, formatEuro, formatIban, formatKm, initials, joinParts } from '../lib/format';
 import { calcTotals } from '../lib/money';
+import { qrDataUrl } from '../lib/qr';
 import { hasIdentifier, missingIdentifier, tradeIdentifier, tradeMention, vehicleCaption, vehicleMode } from '../lib/vehicleId';
 import { VehicleMark } from './ui';
 
 const MARGE_NOTICE = 'Bijzondere regeling – gebruikte goederen (margeregeling), geen btw aftrekbaar';
+
+function signatureSrc(value: string): string {
+  return value.startsWith('data:image/') ? value : '';
+}
+
+function SignatureSlot({ label, name, image }: { label: string; name: string; image: string }) {
+  return (
+    <div>
+      <div className="sheet-label">{label}</div>
+      {image ? <img className="sheet-signimg" src={image} alt="" /> : <div className="sheet-signline" />}
+      <div>{name}</div>
+    </div>
+  );
+}
 
 function paymentPhrase(method: AutoDocument['paymentMethod']): string {
   if (method === 'bank') return 'per bankoverschrijving';
@@ -106,6 +122,16 @@ export const DocumentSheet = forwardRef<HTMLElement, { doc: AutoDocument; compan
 
   const sellerName = doc.type === 'inkoopverklaring' ? (doc.party.name || 'Verkoper') : (company.name || 'Verkoper');
   const buyerName = doc.type === 'inkoopverklaring' ? (company.name || 'Koper') : (doc.party.name || 'Koper');
+  const payIban = doc.iban || company.iban;
+  const qrPayload = doc.type === 'factuur' && doc.showPaymentQr
+    ? epcPayload({
+      name: company.name,
+      iban: payIban,
+      amount: totals.payable,
+      reference: doc.number || 'Factuur',
+    })
+    : null;
+  const qrUrl = qrPayload ? qrDataUrl(qrPayload) : '';
 
   return (
     <article className="sheet" ref={ref}>
@@ -223,10 +249,18 @@ export const DocumentSheet = forwardRef<HTMLElement, { doc: AutoDocument; compan
 
       {doc.type !== 'verkoopverklaring' && doc.type !== 'inkoopverklaring' && (
         <div className="sheet-pay">
-          <strong>Betaling · {PAYMENT_LABEL[doc.paymentMethod]}</strong>
-          <div>{paymentBlurb(doc, company, payable)}</div>
-          {doc.paymentMethod === 'bank' && (doc.iban || company.iban) && <div>IBAN {formatIban(doc.iban || company.iban)}</div>}
-          <div>Kenmerk {doc.paymentReference || doc.number}</div>
+          <div className="sheet-pay-main">
+            <strong>Betaling · {PAYMENT_LABEL[doc.paymentMethod]}</strong>
+            <div>{paymentBlurb(doc, company, payable)}</div>
+            {doc.paymentMethod === 'bank' && payIban && <div>IBAN {formatIban(payIban)}</div>}
+            <div>Kenmerk {doc.paymentReference || doc.number}</div>
+          </div>
+          {qrUrl && (
+            <div className="sheet-qr">
+              <img src={qrUrl} alt="SEPA-betaalcode" width={112} height={112} />
+              <span>Scan om te betalen</span>
+            </div>
+          )}
         </div>
       )}
 
@@ -253,16 +287,8 @@ export const DocumentSheet = forwardRef<HTMLElement, { doc: AutoDocument; compan
             </div>
           ) : (
             <div className="sheet-signs">
-              <div>
-                <div className="sheet-label">Handtekening verkoper</div>
-                <div className="sheet-signline" />
-                <div>{sellerName}</div>
-              </div>
-              <div>
-                <div className="sheet-label">Handtekening koper</div>
-                <div className="sheet-signline" />
-                <div>{buyerName}</div>
-              </div>
+              <SignatureSlot label="Handtekening verkoper" name={sellerName} image={signatureSrc(doc.sellerSignature)} />
+              <SignatureSlot label="Handtekening koper" name={buyerName} image={signatureSrc(doc.buyerSignature)} />
             </div>
           )}
         </section>

@@ -21,16 +21,26 @@ export interface Totals {
   vatApplies: boolean;
 }
 
+function toCents(amount: number): number {
+  if (!Number.isFinite(amount)) return 0;
+  return Math.round((amount + Number.EPSILON) * 100);
+}
+
+/** Split a price into excl. btw, 21% btw and incl. btw, in eurocents so the parts add up. */
+export function splitVat(amount: number, priceIncludesVat: boolean): { excl: number; vat: number; incl: number } {
+  const cents = toCents(amount);
+  if (priceIncludesVat) {
+    const vat = Math.round((cents * 21) / 121);
+    return { excl: (cents - vat) / 100, vat: vat / 100, incl: cents / 100 };
+  }
+  const vat = Math.round((cents * 21) / 100);
+  return { excl: cents / 100, vat: vat / 100, incl: (cents + vat) / 100 };
+}
+
 function splitAmount(amount: number, vatMode: VatMode, priceIncludesVat: boolean): { excl: number; vat: number; incl: number } {
   const safe = round2(amount);
   if (vatMode !== 'btw') return { excl: safe, vat: 0, incl: safe };
-  if (priceIncludesVat) {
-    const excl = round2(safe / 1.21);
-    const vat = round2(safe - excl);
-    return { excl, vat, incl: safe };
-  }
-  const vat = round2(safe * 0.21);
-  return { excl: safe, vat, incl: round2(safe + vat) };
+  return splitVat(safe, priceIncludesVat);
 }
 
 function vehicleDetail(doc: AutoDocument): string {

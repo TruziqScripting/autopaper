@@ -2,6 +2,7 @@ import type {
   AutoDocument,
   Company,
   Counters,
+  CustomerRecord,
   DocumentType,
   IdType,
   LineItem,
@@ -157,8 +158,16 @@ function sanitizeDocument(value: unknown): AutoDocument | null {
     warranty: str(raw.warranty, 240),
     additionalAgreements: str(raw.additionalAgreements, 4000),
     notes: str(raw.notes, 4000),
+    showPaymentQr: raw.showPaymentQr !== false,
+    sellerSignature: imageData(raw.sellerSignature),
+    buyerSignature: imageData(raw.buyerSignature),
     sourceId: str(raw.sourceId, 80) || undefined,
   };
+}
+
+function imageData(value: unknown, max = 800_000): string {
+  if (typeof value !== 'string' || !value.startsWith('data:image/') || value.length > max) return '';
+  return value;
 }
 
 function sanitizeCompany(value: unknown): Company {
@@ -180,7 +189,28 @@ function sanitizeCompany(value: unknown): Company {
     website: str(raw.website, 160),
     paymentTermDays: clampDays(raw.paymentTermDays),
     footer: str(raw.footer, 800),
+    signature: imageData(raw.signature),
   };
+}
+
+function sanitizeCustomers(value: unknown): CustomerRecord[] {
+  if (!Array.isArray(value)) return [];
+  const seen = new Set<string>();
+  const customers: CustomerRecord[] = [];
+  for (const item of value.slice(0, 300)) {
+    const raw = asRecord(item);
+    if (!raw) continue;
+    const party = sanitizeParty(raw.party);
+    const key = `${party.kind}|${party.name.trim().toLowerCase().replace(/\s+/g, ' ')}`;
+    if (party.name.trim().length < 2 || seen.has(key)) continue;
+    seen.add(key);
+    customers.push({
+      id: str(raw.id, 80) || crypto.randomUUID(),
+      party,
+      updatedAt: str(raw.updatedAt, 40) || new Date().toISOString(),
+    });
+  }
+  return customers;
 }
 
 function sanitizeCounters(value: unknown, documents: AutoDocument[]): Counters {
@@ -211,6 +241,7 @@ export function sanitizeStore(value: unknown): Store {
     company: sanitizeCompany(raw.company),
     documents,
     counters: sanitizeCounters(raw.counters, documents),
+    customers: sanitizeCustomers(raw.customers),
   };
 }
 
