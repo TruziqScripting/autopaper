@@ -1,5 +1,5 @@
-import { useEffect, useState } from 'react';
-import { ChevronLeft, Download, Loader2, Printer, Trash2, Copy } from 'lucide-react';
+import { useEffect, useRef, useState } from 'react';
+import { Check, ChevronLeft, Copy, Download, Loader2, Printer, Trash2 } from 'lucide-react';
 import type { AutoDocument, Company, LineItem, Party, Vehicle } from '../types';
 import {
   DOC_TYPE_LABEL,
@@ -17,7 +17,7 @@ import { addDaysISO, formatBtw, formatEuro, formatIban, formatKenteken, formatPo
 import { calcTotals } from '../lib/money';
 import { lookupRdw } from '../lib/rdw';
 import { DocumentSheet } from './DocumentSheet';
-import { EuBadge, EuroInput, Field, KmInput, Modal, PaperStage, Segmented } from './ui';
+import { EuBadge, EuroInput, Field, KmInput, Modal, PaperStage, Segmented, useMinWidth } from './ui';
 
 const QUICK_LINES = ['Afleverkosten', 'Garantiepakket', 'Accessoires', 'Banden', 'Leges'];
 const FUELS = ['Benzine', 'Diesel', 'Elektrisch', 'Hybride', 'Plug-in hybride', 'LPG', 'CNG', 'Waterstof'];
@@ -58,6 +58,9 @@ export function Editor({
   const [rdwState, setRdwState] = useState<'idle' | 'loading' | 'ok' | 'err'>('idle');
   const [rdwMessage, setRdwMessage] = useState('');
   const [confirmDelete, setConfirmDelete] = useState(false);
+  const [justSaved, setJustSaved] = useState(false);
+  const skipSaveFlash = useRef(true);
+  const desktop = useMinWidth(1100);
   const sales = doc.type !== 'inkoopverklaring';
   const totals = calcTotals(doc);
   const duplicateNumber = documents.some((item) => item.id !== doc.id && item.number.trim() && item.number.trim() === doc.number.trim());
@@ -68,6 +71,16 @@ export function Editor({
   }, [doc, onPaper]);
 
   useEffect(() => () => onPaper(null), [onPaper]);
+
+  useEffect(() => {
+    if (skipSaveFlash.current) {
+      skipSaveFlash.current = false;
+      return;
+    }
+    setJustSaved(true);
+    const timer = window.setTimeout(() => setJustSaved(false), 1600);
+    return () => window.clearTimeout(timer);
+  }, [doc.updatedAt]);
 
   function patch(partial: Partial<AutoDocument>) {
     onChange({ ...doc, ...partial });
@@ -133,9 +146,12 @@ export function Editor({
             <span className={`badge badge-${doc.type}`}>{DOC_TYPE_LABEL[doc.type]}</span>
             <h1>{doc.number || 'Concept'}</h1>
           </div>
-          <div className="saved">Opgeslagen in deze browser</div>
+          <div className={justSaved ? 'saved saved-live' : 'saved'}>
+            <Check size={14} /> {justSaved ? 'Opgeslagen' : 'Automatisch opgeslagen'}
+          </div>
         </div>
         <div className="editor-actions">
+          <button type="button" className="btn" onClick={onDuplicate}><Copy size={16} /> Dupliceren</button>
           <button type="button" className="btn" onClick={onPrint}><Printer size={16} /> Afdrukken</button>
           <button type="button" className="btn btn-primary" onClick={handlePdf} disabled={pdfBusy}>
             {pdfBusy ? <Loader2 size={16} className="spin" /> : <Download size={16} />} Download PDF
@@ -148,7 +164,7 @@ export function Editor({
           label="Weergave"
           value={tab}
           onChange={setTab}
-          options={[{ value: 'form', label: 'Invullen' }, { value: 'preview', label: 'Voorbeeld' }]}
+          options={[{ value: 'form', label: 'Bewerken' }, { value: 'preview', label: 'A4 Voorbeeld' }]}
         />
       </div>
 
@@ -207,7 +223,7 @@ export function Editor({
 
           <section className="card">
             <header className="card-head">
-              <h2>{doc.type === 'inkoopverklaring' ? 'Verkoper' : doc.type === 'factuur' ? 'Klant' : 'Koper'}</h2>
+              <h2>{doc.type === 'inkoopverklaring' ? 'Verkoper' : 'Klant'}</h2>
             </header>
             <div className="card-body">
               <Segmented
@@ -276,9 +292,9 @@ export function Editor({
                     <EuBadge />
                     <PlateInput value={doc.vehicle.kenteken} onChange={(kenteken) => { setRdwState('idle'); patchVehicle({ kenteken }); }} />
                   </label>
-                  <button type="button" className="btn" onClick={fetchRdw} disabled={rdwState === 'loading'}>
+                  <button type="button" className="btn rdw-btn" onClick={fetchRdw} disabled={rdwState === 'loading'}>
                     {rdwState === 'loading' ? <Loader2 size={16} className="spin" /> : null}
-                    Haal gegevens op (RDW)
+                    Haal gegevens op bij RDW
                   </button>
                 </div>
                 {rdwState === 'err' && <p className="field-error">{rdwMessage}</p>}
@@ -305,10 +321,11 @@ export function Editor({
           </section>
 
           <section className="card">
-            <header className="card-head"><h2>Prijsopbouw</h2></header>
+            <header className="card-head"><h2>Prijzen</h2></header>
             <div className="card-body">
               {sales && (
                 <>
+                  <p className="subhead">Btw of marge</p>
                   <Segmented
                     label="Btw-regime"
                     value={doc.vatMode}
@@ -335,6 +352,7 @@ export function Editor({
               </Field>
               {sales && (
                 <>
+                  <p className="subhead">Extra regels</p>
                   <div className="lines">
                     {doc.lineItems.map((item) => (
                       <div className="line" key={item.id}>
@@ -362,6 +380,7 @@ export function Editor({
                       <button key={label} type="button" className="chip" onClick={() => addLine(label)}>+ {label}</button>
                     ))}
                   </div>
+                  <p className="subhead">Inruil</p>
                   <label className="check">
                     <input
                       type="checkbox"
@@ -425,50 +444,39 @@ export function Editor({
             </div>
           </section>
 
-          {(doc.type === 'verkoopverklaring' || doc.type === 'inkoopverklaring' || doc.type === 'offerte') && (
-            <section className="card">
-              <header className="card-head"><h2>{doc.type === 'verkoopverklaring' ? 'Voorwaarden' : 'Afspraken'}</h2></header>
-              <div className="card-body">
-                {doc.type === 'verkoopverklaring' && (
-                  <>
-                    <Field label="Garantie en staat" htmlFor="warranty">
-                      <select
-                        id="warranty"
-                        className="control"
-                        value={warrantyCustom ? '__custom' : doc.warranty}
-                        onChange={(event) => patch({ warranty: event.target.value === '__custom' ? '' : event.target.value })}
-                      >
-                        {WARRANTY_PRESETS.map((preset) => <option key={preset} value={preset}>{preset}</option>)}
-                        <option value="__custom">Eigen tekst</option>
-                      </select>
-                    </Field>
-                    {warrantyCustom && (
-                      <Field label="Eigen formulering" htmlFor="warranty-custom">
-                        <textarea id="warranty-custom" className="control" value={doc.warranty} onChange={(event) => patch({ warranty: event.target.value })} />
-                      </Field>
-                    )}
-                  </>
-                )}
-                {doc.type !== 'offerte' && (
-                  <Field label="Aanvullende afspraken" htmlFor="agreements">
-                    <textarea id="agreements" className="control" value={doc.additionalAgreements} onChange={(event) => patch({ additionalAgreements: event.target.value })} />
+          <section className="card">
+            <header className="card-head"><h2>Voorwaarden & opmerkingen</h2></header>
+            <div className="card-body">
+              {doc.type === 'verkoopverklaring' && (
+                <>
+                  <Field label="Garantie en staat" htmlFor="warranty">
+                    <select
+                      id="warranty"
+                      className="control"
+                      value={warrantyCustom ? '__custom' : doc.warranty}
+                      onChange={(event) => patch({ warranty: event.target.value === '__custom' ? '' : event.target.value })}
+                    >
+                      {WARRANTY_PRESETS.map((preset) => <option key={preset} value={preset}>{preset}</option>)}
+                      <option value="__custom">Eigen tekst</option>
+                    </select>
                   </Field>
-                )}
-                <Field label="Opmerkingen" htmlFor="notes" hint="Verschijnt op het document">
-                  <textarea id="notes" className="control" value={doc.notes} onChange={(event) => patch({ notes: event.target.value })} />
+                  {warrantyCustom && (
+                    <Field label="Eigen formulering" htmlFor="warranty-custom">
+                      <textarea id="warranty-custom" className="control" value={doc.warranty} onChange={(event) => patch({ warranty: event.target.value })} />
+                    </Field>
+                  )}
+                </>
+              )}
+              {(doc.type === 'verkoopverklaring' || doc.type === 'inkoopverklaring') && (
+                <Field label="Aanvullende afspraken" htmlFor="agreements">
+                  <textarea id="agreements" className="control" value={doc.additionalAgreements} onChange={(event) => patch({ additionalAgreements: event.target.value })} />
                 </Field>
-              </div>
-            </section>
-          )}
-
-          {doc.type === 'factuur' && (
-            <section className="card">
-              <header className="card-head"><h2>Opmerkingen</h2></header>
-              <div className="card-body">
-                <textarea className="control" aria-label="Opmerkingen" value={doc.notes} onChange={(event) => patch({ notes: event.target.value })} />
-              </div>
-            </section>
-          )}
+              )}
+              <Field label="Opmerkingen" htmlFor="notes" hint="Verschijnt op het document">
+                <textarea id="notes" className="control" value={doc.notes} onChange={(event) => patch({ notes: event.target.value })} />
+              </Field>
+            </div>
+          </section>
 
           {doc.type === 'offerte' && (
             <section className="card">
@@ -494,10 +502,18 @@ export function Editor({
 
         <aside className={tab === 'preview' ? 'preview-pane desk is-active no-print' : 'preview-pane desk no-print'}>
           <p className="preview-label">Afdrukvoorbeeld · A4</p>
-          <PaperStage>
+          <PaperStage fit={desktop ? 'contain' : 'width'}>
             <DocumentSheet doc={doc} company={company} />
           </PaperStage>
         </aside>
+      </div>
+
+      <div className="dock no-print">
+        <span className={justSaved ? 'saved saved-live' : 'saved'}><Check size={15} /> Opgeslagen</span>
+        <button type="button" className="btn" onClick={onPrint}><Printer size={16} /> Afdrukken</button>
+        <button type="button" className="btn btn-primary" onClick={handlePdf} disabled={pdfBusy}>
+          {pdfBusy ? <Loader2 size={16} className="spin" /> : <Download size={16} />} PDF
+        </button>
       </div>
 
       {confirmDelete && (

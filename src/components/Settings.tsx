@@ -128,23 +128,23 @@ export function Settings({ company, onChange, onExport, onImport, onNotify }: Se
             <p className="hint">Opgeslagen in deze browser. De teksten zijn sjablonen voor dagelijks gebruik en geen juridisch advies.</p>
           </div>
         </form>
-        <aside>
-          <div className="preview-card">
-            <div style={{ display: 'flex', gap: 12, alignItems: 'center' }}>
-              {company.logo ? <img src={company.logo} alt="" style={{ width: 56, height: 56, objectFit: 'contain' }} /> : <div className="sheet-mono">{initials(company.name)}</div>}
+        <aside className="settings-side">
+          <div className="letterhead">
+            <div className="letterhead-row">
+              {company.logo ? <img src={company.logo} alt="" /> : <div className="sheet-mono">{initials(company.name)}</div>}
               <div>
                 <strong>{company.name || 'Bedrijfsnaam'}</strong>
-                <div style={{ color: '#6f675c', fontSize: 13 }}>{company.address || 'Adres'}</div>
-                <div style={{ color: '#6f675c', fontSize: 13 }}>{[company.postcode, company.city].filter(Boolean).join(' ') || 'Postcode en plaats'}</div>
+                <div>{company.address || 'Adres'}</div>
+                <div>{[company.postcode, company.city].filter(Boolean).join(' ') || 'Postcode en plaats'}</div>
               </div>
             </div>
-            <p style={{ color: '#6f675c', fontSize: 13, marginBottom: 0 }}>Zo komt de kop van uw documenten eruit te zien.</p>
+            <p>Zo komt de kop van uw documenten eruit te zien.</p>
           </div>
-          <div className="card" style={{ marginTop: 12 }}>
+          <div className="card">
             <div className="card-body">
-              <h2 style={{ margin: 0 }}>Back-up</h2>
+              <h2>Back-up</h2>
               <p className="hint">Exporteer alle documenten en bedrijfsgegevens als JSON, of zet een eerdere back-up terug.</p>
-              <div className="actions" style={{ flexWrap: 'wrap' }}>
+              <div className="actions">
                 <button type="button" className="btn btn-primary" onClick={onExport}>Back-up maken</button>
                 <button type="button" className="btn" onClick={() => importRef.current?.click()}><Upload size={16} /> Importeren</button>
                 <input

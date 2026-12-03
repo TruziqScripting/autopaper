@@ -1,15 +1,17 @@
 import { useCallback, useEffect, useRef, useState } from 'react';
-import { Loader2, Moon, Sun } from 'lucide-react';
+import { Loader2, Moon, Plus, Sun } from 'lucide-react';
 import type { AutoDocument, DocumentType, Route, Store, ThemeMode } from './types';
 import { Dashboard } from './components/Dashboard';
 import { DocumentSheet } from './components/DocumentSheet';
 import { Editor } from './components/Editor';
 import { Settings } from './components/Settings';
-import { Modal, ToastView } from './components/ui';
+import { Menu, Modal, ToastView } from './components/ui';
 import {
   bumpCounters,
   convertDocument,
   createDocument,
+  DOC_TYPE_HINT,
+  DOC_TYPE_LABEL,
   duplicateDocument,
 } from './lib/documents';
 import { downloadPdf, pdfFilename } from './lib/pdf';
@@ -161,8 +163,10 @@ export default function App() {
 
   const active = route.name === 'editor' ? store.documents.find((doc) => doc.id === route.id) : undefined;
 
+  const themeLabel = theme === 'dark' ? 'Lichte modus' : 'Donkere modus';
+
   return (
-    <div className="app">
+    <div className={route.name === 'editor' ? 'app app-editor' : 'app'}>
       <header className="topbar no-print">
         <button type="button" className="brand" onClick={() => setRoute({ name: 'dashboard' })}>
           <img className="brand-mark" src={`${import.meta.env.BASE_URL}autopaper-logo.png`} alt="" />
@@ -172,22 +176,28 @@ export default function App() {
           </span>
         </button>
         <nav className="nav" aria-label="Hoofdmenu">
-          <button type="button" className={route.name === 'dashboard' ? 'nav-link active' : 'nav-link'} onClick={() => setRoute({ name: 'dashboard' })}>Documenten</button>
-          <button type="button" className={route.name === 'settings' ? 'nav-link active' : 'nav-link'} onClick={() => setRoute({ name: 'settings' })}>Bedrijfsgegevens</button>
+          <button type="button" className={route.name === 'dashboard' ? 'nav-link active' : 'nav-link'} aria-current={route.name === 'dashboard' ? 'page' : undefined} onClick={() => setRoute({ name: 'dashboard' })}>Overzicht</button>
+          <button type="button" className={route.name === 'settings' ? 'nav-link active' : 'nav-link'} aria-current={route.name === 'settings' ? 'page' : undefined} onClick={() => setRoute({ name: 'settings' })}>Bedrijfsgegevens</button>
+          <button
+            type="button"
+            className="nav-link"
+            aria-label={themeLabel}
+            title={themeLabel}
+            onClick={() => setTheme(theme === 'dark' ? 'light' : 'dark')}
+          >
+            {theme === 'dark' ? <Sun size={16} /> : <Moon size={16} />}
+            Thema
+          </button>
         </nav>
-        <button
-          type="button"
-          className="icon-btn"
-          aria-label={theme === 'dark' ? 'Lichte modus' : 'Donkere modus'}
-          title={theme === 'dark' ? 'Lichte modus' : 'Donkere modus'}
-          onClick={() => setTheme(theme === 'dark' ? 'light' : 'dark')}
-        >
-          {theme === 'dark' ? <Sun size={18} /> : <Moon size={18} />}
-        </button>
-        <nav className="mobile-nav" aria-label="Mobiel menu">
-          <button type="button" className={route.name === 'dashboard' ? 'chip' : 'chip'} aria-pressed={route.name === 'dashboard'} onClick={() => setRoute({ name: 'dashboard' })}>Documenten</button>
-          <button type="button" className="chip" aria-pressed={route.name === 'settings'} onClick={() => setRoute({ name: 'settings' })}>Bedrijfsgegevens</button>
-        </nav>
+        <Menu
+          label={<><Plus size={18} /> Nieuw document</>}
+          items={(['factuur', 'offerte', 'verkoopverklaring', 'inkoopverklaring'] as const).map((type) => ({
+            id: type,
+            title: DOC_TYPE_LABEL[type],
+            description: DOC_TYPE_HINT[type],
+            onClick: () => create(type),
+          }))}
+        />
       </header>
 
       <main className="no-print">
@@ -195,7 +205,6 @@ export default function App() {
           <Dashboard
             store={store}
             onOpen={(id) => setRoute({ name: 'editor', id })}
-            onCreate={create}
             onDuplicate={duplicate}
             onDelete={remove}
             onConvert={convert}
