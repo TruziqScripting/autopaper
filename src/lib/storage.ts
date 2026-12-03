@@ -159,7 +159,7 @@ function sanitizeDocument(value: unknown): AutoDocument | null {
     warranty: str(raw.warranty, 240),
     additionalAgreements: str(raw.additionalAgreements, 4000),
     notes: str(raw.notes, 4000),
-    showPaymentQr: raw.showPaymentQr !== false,
+    showPayment: raw.showPayment !== false,
     sellerSignature: imageData(raw.sellerSignature),
     buyerSignature: imageData(raw.buyerSignature),
     sourceId: str(raw.sourceId, 80) || undefined,

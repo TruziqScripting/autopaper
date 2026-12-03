@@ -245,7 +245,7 @@ export function createDocument(type: DocumentType, store: Store): { doc: AutoDoc
     warranty: WARRANTY_PRESETS[0],
     additionalAgreements: '',
     notes: '',
-    showPaymentQr: true,
+    showPayment: true,
     sellerSignature: '',
     buyerSignature: '',
   };

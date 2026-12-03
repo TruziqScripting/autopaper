@@ -748,6 +748,38 @@ main > .privacy-foot { margin-top: -28px; }
 .privacy-card .btn { white-space: normal; text-align: center; }
 .check { display: flex; gap: 10px; align-items: flex-start; font-weight: 600; }
 .check input { width: 18px; height: 18px; margin-top: 2px; accent-color: var(--accent); }
+.payment-toggle {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  gap: 12px 16px;
+  padding: 10px 12px;
+  border: 1px solid var(--border);
+  border-radius: 14px;
+  background: var(--bg-elev);
+}
+.payment-toggle-label {
+  font-weight: 750;
+  letter-spacing: -0.02em;
+  line-height: 1.25;
+  min-width: 0;
+}
+.segmented.segmented-toggle { width: auto; flex: 0 0 auto; }
+.segmented.segmented-toggle button { flex: 0 0 auto; min-width: 72px; padding-inline: 16px; }
+.payment-off-note {
+  margin: 0;
+  padding: 10px 12px;
+  border-radius: 12px;
+  background: var(--bg-sunken);
+  color: var(--muted);
+  font-size: 13px;
+  font-weight: 650;
+}
+@media (max-width: 640px) {
+  .payment-toggle { flex-direction: column; align-items: stretch; }
+  .segmented.segmented-toggle { width: 100%; }
+  .segmented.segmented-toggle button { flex: 1 1 0; }
+}
 
 .toast {
   position: fixed;
@@ -1551,24 +1583,8 @@ textarea.control { height: auto; min-height: 88px; padding: 10px 12px; resize: v
   margin-top: 12px;
   background: #faf7f2;
   border-color: #e7e0d4;
-  display: flex;
-  justify-content: space-between;
-  align-items: center;
-  gap: 14px;
 }
-.sheet-pay-main { min-width: 0; flex: 1; }
 .sheet-pay strong { display: block; margin-bottom: 2px; }
-.sheet-qr { flex: 0 0 auto; width: 112px; text-align: center; }
-.sheet-qr img { display: block; width: 112px; height: 112px; background: #ffffff; }
-.sheet-qr span {
-  display: block;
-  margin-top: 3px;
-  font-size: 10px;
-  letter-spacing: 0.06em;
-  text-transform: uppercase;
-  color: #6f675c;
-  font-weight: 700;
-}
 .sheet-totals { display: grid; gap: 3px; }
 .sheet-totals div { display: flex; justify-content: space-between; align-items: baseline; gap: 12px; }
 .sheet-totals div > span:first-child { min-width: 0; }
