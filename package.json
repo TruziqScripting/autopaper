@@ -13,6 +13,7 @@
     "@fontsource/barlow-condensed": "^5.2.5",
     "@fontsource/outfit": "^5.2.5",
     "@fontsource/source-sans-3": "^5.2.5",
+    "@supabase/supabase-js": "2.120.0",
     "html2canvas-pro": "^1.5.11",
     "jspdf": "^2.5.2",
     "lucide-react": "^0.468.0",

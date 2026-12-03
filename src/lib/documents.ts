@@ -6,6 +6,7 @@ import type {
   DocumentType,
   Party,
   PaymentMethod,
+  ProfileType,
   Store,
   TradeIn,
   Vehicle,
@@ -84,6 +85,7 @@ const PREFIX: Record<DocumentType, string> = {
 
 export function emptyCompany(): Company {
   return {
+    profileType: 'bedrijf',
     name: '',
     logo: '',
     address: '',
@@ -98,7 +100,13 @@ export function emptyCompany(): Company {
     paymentTermDays: 14,
     footer: '',
     signature: '',
+    idType: '',
+    idNumber: '',
   };
+}
+
+export function isPrivateProfile(company: Pick<Company, 'profileType'>): boolean {
+  return company.profileType === 'particulier';
 }
 
 export function emptyParty(): Party {
@@ -153,7 +161,20 @@ export function emptyCounters(year = new Date().getFullYear()): Counters {
 }
 
 export function emptyStore(): Store {
-  return { version: 1, company: emptyCompany(), documents: [], counters: emptyCounters(), customers: [] };
+  return {
+    version: 1,
+    company: emptyCompany(),
+    profileUpdatedAt: '',
+    documents: [],
+    counters: emptyCounters(),
+    customers: [],
+  };
+}
+
+export function upcomingNumber(type: DocumentType, counters: Counters): string {
+  const year = new Date().getFullYear();
+  const current = counters.year === year ? counters[type] : 0;
+  return `${PREFIX[type]}-${year}-${String(current + 1).padStart(4, '0')}`;
 }
 
 export function nextStatus(doc: Pick<AutoDocument, 'type' | 'status'>): DocStatus {
@@ -292,9 +313,10 @@ export function partyRole(type: DocumentType): string {
   return 'Koper';
 }
 
-export function companyRole(type: DocumentType): string {
+export function companyRole(type: DocumentType, profileType: ProfileType = 'bedrijf'): string {
   if (type === 'inkoopverklaring') return 'Koper';
   if (type === 'verkoopverklaring') return 'Verkoper';
+  if (profileType === 'particulier') return 'Van';
   return '';
 }
 

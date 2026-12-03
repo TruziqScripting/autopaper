@@ -183,7 +183,7 @@ export function Editor({
 
   function handlePdf() {
     const missing: string[] = [];
-    if (!company.name.trim()) missing.push('bedrijfsnaam');
+    if (!company.name.trim()) missing.push(company.profileType === 'particulier' ? 'naam' : 'bedrijfsnaam');
     if (!doc.party.name.trim()) missing.push(doc.type === 'inkoopverklaring' ? 'verkoper' : 'klant');
     const identified = vehicleMode(doc.vehicle) === 'vin' ? doc.vehicle.vin.trim() : doc.vehicle.kenteken.trim();
     if (!identified && !doc.vehicle.merk.trim()) missing.push('voertuig');
@@ -310,7 +310,7 @@ export function Editor({
               <Field
                 label="Kies bestaande klant"
                 htmlFor="customer-book"
-                hint={customers.length ? 'Vult de gegevens hieronder in één keer in.' : 'Klanten uit eerdere documenten verschijnen hier automatisch.'}
+                hint={customers.length ? 'Uit het klantboek en eerdere documenten.' : 'Bewaar een relatie in het klantboek, of vul de gegevens hier in.'}
               >
                 <select
                   id="customer-book"
@@ -656,7 +656,7 @@ export function Editor({
                   <Field label={doc.type === 'inkoopverklaring' ? 'IBAN verkoper' : 'IBAN'} htmlFor="iban" className="field">
                     <input id="iban" className="control" value={doc.iban} onChange={(event) => patch({ iban: formatIban(event.target.value) })} />
                     {doc.type !== 'inkoopverklaring' && company.iban && doc.iban !== company.iban && (
-                      <button type="button" className="btn btn-ghost btn-sm" onClick={() => patch({ iban: company.iban })}>IBAN uit bedrijfsgegevens</button>
+                      <button type="button" className="btn btn-ghost btn-sm" onClick={() => patch({ iban: company.iban })}>IBAN uit mijn gegevens</button>
                     )}
                   </Field>
                 )}
@@ -672,7 +672,7 @@ export function Editor({
                     Toon betaal-QR op factuur
                   </label>
                   {doc.showPaymentQr && !qrReady && (
-                    <p className="hint">De QR verschijnt zodra de bedrijfsnaam en een geldig IBAN zijn ingevuld en het te betalen bedrag hoger is dan € 0,00.</p>
+                    <p className="hint">De QR verschijnt zodra {company.profileType === 'particulier' ? 'uw naam' : 'de bedrijfsnaam'} en een geldig IBAN zijn ingevuld en het te betalen bedrag hoger is dan € 0,00.</p>
                   )}
                   {qrReady && <p className="field-ok">SEPA-betaalcode staat in het betaalblok van de factuur.</p>}
                 </>
@@ -694,7 +694,7 @@ export function Editor({
                         type="button"
                         className="btn btn-ghost btn-sm"
                         disabled={!company.signature}
-                        title={company.signature ? 'Vult de opgeslagen handtekening in' : 'Sla eerst een standaard handtekening op bij bedrijfsgegevens'}
+                        title={company.signature ? 'Vult de opgeslagen handtekening in' : 'Sla eerst een standaard handtekening op bij Mijn gegevens'}
                         onClick={() => patch({ sellerSignature: company.signature })}
                       >
                         Gebruik standaard handtekening
@@ -709,7 +709,7 @@ export function Editor({
                         type="button"
                         className="btn btn-ghost btn-sm"
                         disabled={!company.signature}
-                        title={company.signature ? 'Vult de opgeslagen handtekening in' : 'Sla eerst een standaard handtekening op bij bedrijfsgegevens'}
+                        title={company.signature ? 'Vult de opgeslagen handtekening in' : 'Sla eerst een standaard handtekening op bij Mijn gegevens'}
                         onClick={() => patch({ buyerSignature: company.signature })}
                       >
                         Gebruik standaard handtekening

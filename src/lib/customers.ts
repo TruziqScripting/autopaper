@@ -20,7 +20,13 @@ export function listCustomers(documents: AutoDocument[], saved: CustomerRecord[]
   for (const item of saved) put(item);
   for (const doc of documents) {
     if (excludeId && doc.id === excludeId) continue;
-    put({ id: `doc:${doc.id}`, party: doc.party, updatedAt: doc.updatedAt });
+    put({
+      id: `doc:${doc.id}`,
+      party: doc.party,
+      notes: '',
+      createdAt: doc.createdAt,
+      updatedAt: doc.updatedAt,
+    });
   }
   return [...map.values()].sort((a, b) => b.updatedAt.localeCompare(a.updatedAt) || a.party.name.localeCompare(b.party.name, 'nl'));
 }
@@ -29,10 +35,31 @@ export function upsertCustomer(customers: CustomerRecord[], party: Party): Custo
   if (party.name.trim().length < 2) return customers;
   const key = customerKey(party);
   const existing = customers.find((item) => customerKey(item.party) === key);
+  const now = new Date().toISOString();
   const next: CustomerRecord = {
     id: existing?.id ?? crypto.randomUUID(),
     party: { ...party },
-    updatedAt: new Date().toISOString(),
+    notes: existing?.notes ?? '',
+    createdAt: existing?.createdAt ?? now,
+    updatedAt: now,
   };
-  return [next, ...customers.filter((item) => customerKey(item.party) !== key)].slice(0, 300);
+  return [next, ...customers.filter((item) => item.id !== next.id && customerKey(item.party) !== key)].slice(0, 300);
+}
+
+export function saveCustomerRecord(customers: CustomerRecord[], record: CustomerRecord): CustomerRecord[] {
+  if (record.party.name.trim().length < 2) return customers;
+  const key = customerKey(record.party);
+  const now = new Date().toISOString();
+  const next: CustomerRecord = {
+    ...record,
+    party: { ...record.party },
+    notes: record.notes ?? '',
+    createdAt: record.createdAt || now,
+    updatedAt: now,
+  };
+  return [next, ...customers.filter((item) => item.id !== next.id && customerKey(item.party) !== key)].slice(0, 300);
+}
+
+export function removeCustomer(customers: CustomerRecord[], id: string): CustomerRecord[] {
+  return customers.filter((item) => item.id !== id);
 }

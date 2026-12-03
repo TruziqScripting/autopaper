@@ -8,11 +8,14 @@ export type PaymentMethod = 'bank' | 'contant' | 'pin' | 'financiering';
 
 export type PartyKind = 'particulier' | 'bedrijf';
 
+export type ProfileType = PartyKind;
+
 export type IdType = '' | 'paspoort' | 'identiteitskaart' | 'rijbewijs' | 'verblijfsvergunning';
 
 export type VehicleIdMode = 'nl' | 'eu' | 'vin';
 
 export interface Company {
+  profileType: ProfileType;
   name: string;
   logo: string;
   address: string;
@@ -26,8 +29,10 @@ export interface Company {
   website: string;
   paymentTermDays: number;
   footer: string;
-  /** Standaard handtekening van het autobedrijf, als data-URL. */
+  /** Standaard handtekening, als data-URL. */
   signature: string;
+  idType: IdType;
+  idNumber: string;
 }
 
 export interface Party {
@@ -111,6 +116,8 @@ export interface AutoDocument {
 export interface CustomerRecord {
   id: string;
   party: Party;
+  notes: string;
+  createdAt: string;
   updatedAt: string;
 }
 
@@ -125,6 +132,8 @@ export interface Counters {
 export interface Store {
   version: 1;
   company: Company;
+  /** Wanneer de profielgegevens zelf zijn gewijzigd. Leeg tot de eerste wijziging. */
+  profileUpdatedAt: string;
   documents: AutoDocument[];
   counters: Counters;
   customers: CustomerRecord[];
@@ -134,5 +143,6 @@ export type ThemeMode = 'light' | 'dark';
 
 export type Route =
   | { name: 'dashboard' }
+  | { name: 'customers' }
   | { name: 'editor'; id: string }
   | { name: 'settings' };

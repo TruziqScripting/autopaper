@@ -338,9 +338,11 @@ interface MenuBox {
 export function Menu({
   label,
   items,
+  className,
 }: {
   label: ReactNode;
   items: Array<{ id: string; title: string; description: string; onClick: () => void }>;
+  className?: string;
 }) {
   const [open, setOpen] = useState(false);
   const [box, setBox] = useState<MenuBox | null>(null);
@@ -396,7 +398,7 @@ export function Menu({
     <div className="menu" ref={ref}>
       <button
         type="button"
-        className="btn btn-primary"
+        className={cx('btn', className ?? 'btn-primary')}
         aria-expanded={open}
         aria-haspopup="menu"
         onClick={() => setOpen((value) => !value)}
