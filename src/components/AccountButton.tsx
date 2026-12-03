@@ -1,6 +1,6 @@
 import { useCallback, useEffect, useLayoutEffect, useRef, useState, type FormEvent } from 'react';
 import { createPortal } from 'react-dom';
-import { Eye, EyeOff, KeyRound, Loader2, LogOut, Trash2 } from 'lucide-react';
+import { Eye, EyeOff, KeyRound, Loader2, LogOut, Trash2, User } from 'lucide-react';
 import { SYNC_LABEL, type SyncPhase } from '../lib/cloud';
 import { authRedirectError, authReturnUrl, passwordRecoveryPending, subscribePasswordRecovery, supabase } from '../lib/supabase';
 import { Field, Segmented } from './ui';
@@ -198,11 +198,12 @@ export function AccountButton({ email, phase, ready, onOpenPrivacy, onDeleteAcco
     const pop = popRef.current;
     if (!anchor || !pop) return;
     const rect = anchor.getBoundingClientRect();
-    const margin = 12;
-    const width = Math.min(changing ? 340 : 280, window.innerWidth - margin * 2);
+    const viewport = document.documentElement.clientWidth;
+    const margin = 16;
+    const width = Math.min(changing ? 340 : 280, Math.max(0, viewport - margin * 2));
     const height = pop.offsetHeight || 140;
     let left = rect.right - width;
-    left = Math.max(margin, Math.min(left, window.innerWidth - margin - width));
+    left = Math.max(margin, Math.min(left, viewport - margin - width));
     let top = rect.bottom + 8;
     if (top + height > window.innerHeight - margin) top = Math.max(margin, rect.top - 8 - height);
     setBox((prev) => (prev && prev.top === top && prev.left === left && prev.width === width ? prev : { top, left, width }));
@@ -439,17 +440,25 @@ export function AccountButton({ email, phase, ready, onOpenPrivacy, onDeleteAcco
       <button
         ref={anchorRef}
         type="button"
-        className="account-pill"
+        className={email ? 'account-pill account-pill-signed' : 'account-pill'}
         aria-haspopup={email ? 'menu' : 'dialog'}
         aria-expanded={email ? menuOpen : loginOpen || recoveryOpen}
         aria-busy={!ready}
+        aria-label={email ?? undefined}
         onClick={() => {
           if (email) setMenuOpen((open) => !open);
           else openLogin();
         }}
       >
-        {email ? <span className="account-email">{email}</span> : 'Inloggen'}
-        {email && status && <span className="sync-dot sync-dot-inline" data-state={phase} />}
+        {email ? (
+          <>
+            <span className="account-mark" aria-hidden="true">
+              <User size={15} strokeWidth={2.25} />
+            </span>
+            <span className="account-email">{email}</span>
+            {status && <span className="sync-dot sync-dot-inline" data-state={phase} />}
+          </>
+        ) : 'Inloggen'}
       </button>
       {email && menuOpen && createPortal(
         <div
@@ -459,7 +468,7 @@ export function AccountButton({ email, phase, ready, onOpenPrivacy, onDeleteAcco
           aria-label="Account"
           style={box
             ? { top: box.top, left: box.left, width: box.width }
-            : { top: 0, left: 12, width: Math.min(changing ? 340 : 280, window.innerWidth - 24), visibility: 'hidden' }}
+            : { top: 0, left: 16, width: Math.min(changing ? 340 : 280, window.innerWidth - 32), visibility: 'hidden' }}
         >
           <p className="account-pop-email">{email}</p>
           {status && <p className="account-pop-status" data-state={phase}>{status}</p>}
