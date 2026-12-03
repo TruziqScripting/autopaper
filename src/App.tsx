@@ -19,7 +19,6 @@ import {
   duplicateDocument,
 } from './lib/documents';
 import { downloadPdf, pdfFilename } from './lib/pdf';
-import { appendSample } from './lib/sample';
 import { exportPayload, loadStore, parseBackup, persistStore, THEME_KEY } from './lib/storage';
 import { useCloudSync } from './lib/useCloudSync';
 import { todayISO } from './lib/format';
@@ -252,10 +251,7 @@ export default function App() {
             onDelete={remove}
             onConvert={convert}
             onPdf={setExportDoc}
-            onSample={(replaceCompany) => {
-              setStore((prev) => appendSample(prev, replaceCompany));
-              notify('Voorbeelddata geladen.');
-            }}
+            onCreate={create}
             onExport={exportBackup}
             onImport={requestImport}
             onSettings={() => setRoute({ name: 'settings' })}

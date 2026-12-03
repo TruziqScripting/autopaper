@@ -1,13 +1,15 @@
 import { useMemo, useRef, useState } from 'react';
-import { Download, FileInput, Search, Upload } from 'lucide-react';
+import { Download, Plus, Search, Upload } from 'lucide-react';
 import type { AutoDocument, DocStatus, DocumentType, Store } from '../types';
-import { DOC_TYPE_LABEL, STATUS_LABEL, isOverdue, nextStatus } from '../lib/documents';
+import { DOC_TYPE_HINT, DOC_TYPE_LABEL, STATUS_LABEL, isOverdue, nextStatus } from '../lib/documents';
 import { formatDate, formatEuro } from '../lib/format';
 import { calcTotals } from '../lib/money';
 import { deliverShare, shareMessage } from '../lib/share';
 import { isCompanyEmpty } from '../lib/storage';
 import { documentMatchesQuery } from '../lib/vehicleId';
-import { Modal, VehicleMark } from './ui';
+import { Menu, Modal, VehicleMark } from './ui';
+
+const CREATE_TYPES: DocumentType[] = ['factuur', 'offerte', 'verkoopverklaring', 'inkoopverklaring'];
 
 const FILTERS: Array<{ id: 'alle' | DocumentType; label: string }> = [
   { id: 'alle', label: 'Alle' },
@@ -26,7 +28,7 @@ interface DashboardProps {
   onDelete: (id: string) => void;
   onConvert: (id: string, target: 'factuur' | 'verkoopverklaring') => void;
   onPdf: (doc: AutoDocument) => void;
-  onSample: (replaceCompany: boolean) => void;
+  onCreate: (type: DocumentType) => void;
   onExport: () => void;
   onImport: (file: File) => void;
   onSettings: () => void;
@@ -41,7 +43,7 @@ export function Dashboard({
   onDelete,
   onConvert,
   onPdf,
-  onSample,
+  onCreate,
   onExport,
   onImport,
   onSettings,
@@ -50,8 +52,6 @@ export function Dashboard({
   const [filter, setFilter] = useState<'alle' | DocumentType>('alle');
   const [pendingDelete, setPendingDelete] = useState<AutoDocument | null>(null);
   const [convertDoc, setConvertDoc] = useState<AutoDocument | null>(null);
-  const [sampleOpen, setSampleOpen] = useState(false);
-  const [replaceCompany, setReplaceCompany] = useState(false);
   const fileRef = useRef<HTMLInputElement>(null);
 
   const documents = useMemo(() => {
@@ -76,15 +76,6 @@ export function Dashboard({
       if (error instanceof DOMException && error.name === 'AbortError') return;
       onNotify('Het bericht kon niet worden gekopieerd.', 'err');
     }
-  }
-
-  function requestSample() {
-    if (store.documents.length === 0 && isCompanyEmpty(store.company)) {
-      onSample(true);
-      return;
-    }
-    setReplaceCompany(isCompanyEmpty(store.company));
-    setSampleOpen(true);
   }
 
   return (
@@ -115,24 +106,26 @@ export function Dashboard({
         </div>
       )}
 
-      <div className="toolbar">
-        <label className="search">
-          <Search size={18} />
-          <input
-            value={query}
-            onChange={(event) => setQuery(event.target.value)}
-            placeholder="Kenteken, chassisnummer, klant of nummer"
-            aria-label="Zoeken"
-          />
-        </label>
-        <div className="filters" role="group" aria-label="Filter op documenttype">
-          {FILTERS.map((item) => (
-            <button key={item.id} type="button" className="chip" aria-pressed={filter === item.id} onClick={() => setFilter(item.id)}>
-              {item.label}
-            </button>
-          ))}
+      {store.documents.length > 0 && (
+        <div className="toolbar">
+          <label className="search">
+            <Search size={18} />
+            <input
+              value={query}
+              onChange={(event) => setQuery(event.target.value)}
+              placeholder="Kenteken, chassisnummer, klant of nummer"
+              aria-label="Zoeken"
+            />
+          </label>
+          <div className="filters" role="group" aria-label="Filter op documenttype">
+            {FILTERS.map((item) => (
+              <button key={item.id} type="button" className="chip" aria-pressed={filter === item.id} onClick={() => setFilter(item.id)}>
+                {item.label}
+              </button>
+            ))}
+          </div>
         </div>
-      </div>
+      )}
       <input
         ref={fileRef}
         hidden
@@ -147,14 +140,20 @@ export function Dashboard({
 
       {store.documents.length === 0 ? (
         <section className="empty">
-          <FileInput size={36} />
-          <h2>Welkom bij AutoPaper</h2>
+          <h2>Nog geen documenten</h2>
           <p className="lede" style={{ marginInline: 'auto' }}>
-            Maak een verkoopfactuur, offerte, koopovereenkomst of inkoopverklaring. Zonder account blijven de gegevens op dit apparaat.
+            Maak uw eerste factuur, offerte of overeenkomst. Zonder account blijven de gegevens op dit apparaat.
           </p>
           <div className="actions">
-            <button type="button" className="btn btn-primary" onClick={requestSample}>Voorbeelddata laden</button>
-            <button type="button" className="btn" onClick={onSettings}>Mijn gegevens</button>
+            <Menu
+              label={<><Plus size={18} /> Nieuw document</>}
+              items={CREATE_TYPES.map((type) => ({
+                id: type,
+                title: DOC_TYPE_LABEL[type],
+                description: DOC_TYPE_HINT[type],
+                onClick: () => onCreate(type),
+              }))}
+            />
           </div>
         </section>
       ) : documents.length === 0 ? (
@@ -227,7 +226,6 @@ export function Dashboard({
       )}
 
       <div className="utility-row">
-        <button type="button" className="text-btn" onClick={requestSample}>Voorbeelddata laden</button>
         <button type="button" className="text-btn" onClick={onExport}><Download size={15} /> Back-up</button>
         <button type="button" className="text-btn" onClick={() => fileRef.current?.click()}><Upload size={15} /> Importeren</button>
       </div>
@@ -260,24 +258,6 @@ export function Dashboard({
             </div>
           </div>
         </div>
-      )}
-
-      {sampleOpen && (
-        <Modal
-          title="Voorbeelddata laden"
-          confirmLabel="Toevoegen"
-          onClose={() => setSampleOpen(false)}
-          onConfirm={() => {
-            onSample(replaceCompany);
-            setSampleOpen(false);
-          }}
-        >
-          <p>Er worden vijf voorbeelddocumenten toegevoegd. Bestaande documenten blijven bewaard.</p>
-          <label className="check">
-            <input type="checkbox" checked={replaceCompany} onChange={(event) => setReplaceCompany(event.target.checked)} />
-            <span>Mijn gegevens vervangen door Autohuis De Linde</span>
-          </label>
-        </Modal>
       )}
     </div>
   );
