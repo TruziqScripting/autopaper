@@ -317,6 +317,23 @@ export function activateOwner(nextOwner: string): { store: Store; switched: bool
   return { store: current, switched: false };
 }
 
+/** Wist documenten, profiel, klantboek en account-caches. Het thema blijft staan. */
+export function clearAutoPaperStorage(): void {
+  let theme: string | null = null;
+  try {
+    theme = localStorage.getItem(THEME_KEY);
+    const keys: string[] = [];
+    for (let index = 0; index < localStorage.length; index += 1) {
+      const key = localStorage.key(index);
+      if (key?.startsWith('autopaper.')) keys.push(key);
+    }
+    for (const key of keys) localStorage.removeItem(key);
+    if (theme === 'light' || theme === 'dark') localStorage.setItem(THEME_KEY, theme);
+  } catch {
+    /* De browseropslag is niet beschikbaar. */
+  }
+}
+
 export function persistStore(store: Store): { ok: true } | { ok: false; message: string } {
   try {
     localStorage.setItem(STORE_KEY, JSON.stringify(store));

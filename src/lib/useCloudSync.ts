@@ -15,6 +15,7 @@ export function useCloudSync(
   setStore: Dispatch<SetStateAction<Store>>,
   notify: (message: string, tone?: 'ok' | 'err') => void,
   persistHold: MutableRefObject<boolean>,
+  pushHold: MutableRefObject<boolean>,
 ): CloudSync {
   const [email, setEmail] = useState<string | null>(null);
   const [userId, setUserId] = useState<string | null>(null);
@@ -34,7 +35,7 @@ export function useCloudSync(
   notifyRef.current = notify;
 
   async function flush(uid: string): Promise<void> {
-    if (blockPush.current) return;
+    if (blockPush.current || pushHold.current) return;
     if (pushing.current) {
       pending.current = true;
       return;
@@ -135,7 +136,7 @@ export function useCloudSync(
         if (!nextId) {
           userRef.current = null;
           adopted.current = null;
-          persistHold.current = false;
+          if (!pushHold.current) persistHold.current = false;
           blockPush.current = true;
           setEmail(null);
           setUserId(null);
@@ -157,7 +158,7 @@ export function useCloudSync(
   }, [persistHold, setStore]);
 
   useEffect(() => {
-    if (!ready || !userId || blockPush.current) return;
+    if (!ready || !userId || blockPush.current || pushHold.current) return;
     if (diffIsEmpty(diffStore(snapshot.current, store))) {
       if (snapshot.current !== store) snapshot.current = store;
       return;

@@ -23,6 +23,7 @@ import { deliverShare, shareMessage } from '../lib/share';
 import { decodeVin } from '../lib/vin';
 import { ID_MODE_OPTIONS, vehicleMode, vinStatus } from '../lib/vehicleId';
 import { DocumentSheet } from './DocumentSheet';
+import { PrivacyLink } from './PrivacyModal';
 import { SignaturePad } from './SignaturePad';
 import { CountrySelect, EuroInput, Field, KmInput, Modal, PaperStage, PlateField, Segmented, VinField, useMinWidth } from './ui';
 
@@ -46,6 +47,7 @@ interface EditorProps {
   onPdf: () => void;
   onPrint: () => void;
   onNotify: (message: string, tone?: 'ok' | 'err') => void;
+  onOpenPrivacy: () => void;
 }
 
 export function Editor({
@@ -64,6 +66,7 @@ export function Editor({
   onPdf,
   onPrint,
   onNotify,
+  onOpenPrivacy,
 }: EditorProps) {
   const [tab, setTab] = useState<'form' | 'preview'>('form');
   const [rdwState, setRdwState] = useState<'idle' | 'loading' | 'ok' | 'err'>('idle');
@@ -775,6 +778,7 @@ export function Editor({
               <button type="button" className="btn btn-danger" onClick={() => setConfirmDelete(true)}><Trash2 size={16} /> Verwijderen</button>
             </div>
           </section>
+          <PrivacyLink placement="editor" onOpen={onOpenPrivacy} />
         </form>
 
         <aside className={tab === 'preview' ? 'preview-pane desk is-active no-print' : 'preview-pane desk no-print'}>
@@ -782,6 +786,7 @@ export function Editor({
           <PaperStage fit={desktop ? 'contain' : 'width'}>
             <DocumentSheet doc={doc} company={company} />
           </PaperStage>
+          <PrivacyLink placement="preview" onOpen={onOpenPrivacy} />
         </aside>
       </div>
 
